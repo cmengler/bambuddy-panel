@@ -21,13 +21,28 @@ def collect(out, env="cyd-st7789"):
         shutil.copyfile(source, dest)
 
     libs = ROOT / ".pio/libdeps" / env
+
+    def library(name):
+        folder = libs / name
+        if folder.is_dir():
+            return folder
+        for folder in (ROOT / ".pio/libdeps").glob("*/" + name):
+            if folder.is_dir():
+                return folder
+        raise ValueError(f"Missing library {name}")
+
     for name in ("LICENSE", "THIRD_PARTY.md", "tools/icons/LICENSE.txt", "tools/notice-sources.json"):
         copy(ROOT / name, name)
-    for name in ("ArduinoJson", "lvgl", "TFT_eSPI", "WiFiManager", "XPT2046_Touchscreen"):
-        folder = libs / name
+    for name in ("ArduinoJson", "lvgl", "TFT_eSPI", "WiFiManager", "XPT2046_Touchscreen",
+                 "GFX Library for Arduino"):
+        folder = library(name)
         files = sorted(f for f in folder.iterdir() if f.is_file() and LICENSE_NAME.match(f.name))
         if name == "XPT2046_Touchscreen" and not files:
             files = [folder / "XPT2046_Touchscreen.h", folder / "XPT2046_Touchscreen.cpp"]
+        # The PlatformIO package of GFX Library for Arduino 1.5.9 omits license.txt.
+        # tools/notice-sources.json fetches that revision's text.
+        if name == "GFX Library for Arduino" and not files:
+            continue
         if not files:
             raise ValueError(f"Missing license for {name}")
         for f in files:

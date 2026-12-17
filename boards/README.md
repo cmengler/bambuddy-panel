@@ -10,9 +10,10 @@ added by adding a file; nothing else lists the boards.
 | `esp32-2432s032.ini` | ESP32-2432S032R / C | 3.2" 320x240, ST7789 IPS | resistive XPT2046 / capacitive GT911 | `esp32-2432s032r`, `esp32-2432s032c` |
 | `esp32-3248s035.ini` | ESP32-3248S035R / C | 3.5" 480x320, ST7796 | resistive XPT2046 / capacitive GT911 | `esp32-3248s035r`, `esp32-3248s035c` |
 | `jc2432w328.ini` | Guition JC2432W328C | 2.8" 320x240, ST7789 IPS | capacitive CST820 | `jc2432w328c` |
+| `jc4827w543.ini` | Guition JC4827W543C / R | 4.3" 480x272, NV3041A QSPI, ESP32-S3 | capacitive GT911 / resistive XPT2046 | `jc4827w543c`, `jc4827w543r` |
 | `wt32-sc01.ini` | Wireless-Tag WT32-SC01 | 3.5" 480x320, ST7796 | capacitive FT6336 | `wt32-sc01` |
 
-All are an ESP32 with an SPI panel, so they share one panel driver.
+The SPI boards share one panel driver. The JC4827W543 is an ESP32-S3 with a QSPI NV3041A, so it has its own.
 
 ### Only `cyd-st7789` has run on the real board yet
 
@@ -28,7 +29,7 @@ expect to need, most likely first:
 |---|---|
 | Red and blue swapped | `TFT_RGB_ORDER=TFT_BGR` to `TFT_RGB`, or add it |
 | Colours look like a negative | `TFT_INVERSION_ON` to `TFT_INVERSION_OFF`, or the other way |
-| Picture upside down | `PANEL_ROTATION=1` to `3` (capacitive: also swap the touch mirror, as the file says; resistive: the panel asks for a new touch calibration at the next start, since the old one belongs to the other rotation) |
+| Picture upside down | `PANEL_ROTATION=1` to `3` (capacitive: also swap the touch mirror, as the file says; resistive: the panel asks for a new touch calibration at the next start, since the old one belongs to the other rotation). The JC4827W543 is already landscape, so it uses `0` and `2` |
 | Capacitive touch mirrored left-right or top-bottom | flip `TOUCH_MIRROR_X` or `TOUCH_MIRROR_Y` |
 | Capacitive touch dead | the chip's address: `-DTOUCH_I2C_ADDR=0x..` (CST820, FT6336) |
 | Resistive touch lands in the wrong place | recalibrate: hold the screen at start-up |
@@ -75,8 +76,10 @@ For an SPI panel that TFT_eSPI supports, with one of the touch chips there is a 
 | Flag | Needed | Meaning |
 |---|---|---|
 | `SCREEN_W`, `SCREEN_H` | yes | The screen in pixels, as the UI sees it |
-| `PANEL_ROTATION` | TFT_eSPI | Rotation 0-3 |
+| `PANEL_ROTATION` | yes | Rotation 0-3. TFT_eSPI boards use 1 or 3; the JC4827W543 uses 0 or 2 |
 | `TFT_*`, `*_DRIVER`, `SPI_FREQUENCY` | TFT_eSPI | The library's own configuration |
+| `TFT_CS`, `TFT_SCK`, `TFT_D0`..`TFT_D3` | NV3041A | QSPI pins |
+| `PANEL_IPS` | no (1) | NV3041A colour inversion. `0` if the picture looks like a negative |
 | `TOUCH_CS`, `TOUCH_IRQ` | XPT2046 | Pins |
 | `TOUCH_CLK`, `TOUCH_MISO`, `TOUCH_MOSI` | XPT2046 on its own bus | Pins |
 | `TOUCH_SHARES_PANEL_SPI` | XPT2046 on the panel's bus | Instead of the three above |
@@ -84,6 +87,7 @@ For an SPI panel that TFT_eSPI supports, with one of the touch chips there is a 
 | `TOUCH_CAL_X0`, `_X1`, `_Y0`, `_Y1` | resistive | Raw reading at the left, right, top, bottom edge |
 | `TOUCH_SDA`, `TOUCH_SCL` | capacitive | I2C pins |
 | `TOUCH_RST` | no | Reset line of a capacitive chip |
+| `TOUCH_INT` | no | Held low through that reset so a GT911 answers at 0x5D |
 | `TOUCH_I2C_ADDR` | no | CST8xx (0x15) or FT6x36 (0x38) at another address |
 | `TOUCH_SWAP_XY`, `TOUCH_MIRROR_X`, `TOUCH_MIRROR_Y` | capacitive (0) | How the touch grid lies on the screen |
 | `BACKLIGHT_PIN` | no | PWM backlight |
@@ -123,9 +127,9 @@ What does not come for free:
 
 ## Adding a driver
 
-There are drivers for SPI panels through TFT_eSPI, and for XPT2046, GT911, CST8xx and FT6x36
-touch. A board with other hardware (a parallel or RGB panel, an ESP32-S3 with a panel TFT_eSPI
-doesn't drive, another touch chip) needs a driver first:
+There are drivers for SPI panels through TFT_eSPI, for the NV3041A over QSPI, and for XPT2046,
+GT911, CST8xx and FT6x36 touch. A board with other hardware (a parallel or RGB panel, another
+touch chip) needs a driver first:
 
 1. Add `src/drivers/panel_<name>.cpp` or `touch_<name>.cpp`, wrapped in `#if PANEL_<NAME>` or
    `#if TOUCH_<NAME>`, with the functions in `src/drivers/drivers.h`: `panel_begin` and
@@ -137,9 +141,10 @@ doesn't drive, another touch chip) needs a driver first:
    grid, the calibration screen never shows, and a touch at start-up goes straight to setup.
    `src/drivers/touch_i2c.h` has the I2C bus and reset for such a chip.
 
-Not there yet, and each needs a small change outside the driver when its first board arrives:
-a backlight the panel driver controls (AMOLED), and a draw buffer in PSRAM. Both come with the
-ESP32-S3 boards with 4.3" to 7" RGB panels (ESP32-8048S043, -S050, -S070 and their like), which
-are the next family worth adding.
+The JC4827W543 is the first of those: QSPI rather than RGB, so it still draws a strip at a time
+and the backlight is an ordinary PWM pin. Not there yet, and each needs a small change outside
+the driver when its first board arrives: a backlight the panel driver controls (AMOLED), and a
+draw buffer in PSRAM. Both come with the ESP32-S3 boards with 4.3" to 7" RGB panels
+(ESP32-8048S043, -S050, -S070 and their like).
 
 Give each physical profile a stable `BOARD_ENV` in its build flags. Custom environments that extend the profile inherit its firmware-update compatibility marker.

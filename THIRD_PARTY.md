@@ -9,6 +9,7 @@ Bambuddy Panel's own code is under the MIT license (see `LICENSE`). It builds on
 | [Montserrat](https://github.com/JulietaUla/Montserrat) | The text on screen: LVGL's built-in `lv_font_montserrat_*` fonts are made from it | SIL Open Font License 1.1 ([text](https://github.com/JulietaUla/Montserrat/blob/711e8ae6b4fa9d33d8482c9ec4871d906a345344/OFL.txt)) |
 | [Font Awesome Free](https://github.com/FortAwesome/Font-Awesome) | The symbols in those same LVGL fonts (the arrow on "Back") | Font: SIL Open Font License 1.1; icons: CC BY 4.0 ([text](https://github.com/FortAwesome/Font-Awesome/blob/ba907eaec40fab01d410c3023a5572b2cb46cea6/LICENSE.txt)) |
 | [TFT_eSPI](https://github.com/Bodmer/TFT_eSPI) | Display driver | FreeBSD, MIT and BSD parts; see its `license.txt` |
+| [GFX Library for Arduino](https://github.com/moononournation/Arduino_GFX) | NV3041A QSPI display driver | BSD 2-Clause, Adafruit's text in its `license.txt` |
 | [XPT2046_Touchscreen](https://github.com/PaulStoffregen/XPT2046_Touchscreen) | Touch controller | MIT-style, in its source files |
 | [ArduinoJson](https://github.com/bblanchon/ArduinoJson) | Reading Bambuddy's JSON | MIT |
 | [WiFiManager](https://github.com/tzapu/WiFiManager) | WiFi setup portal | MIT |

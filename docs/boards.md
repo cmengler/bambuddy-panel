@@ -6,7 +6,7 @@ the name used by PlatformIO (`pio run -e <profile>`) and in packaged firmware fi
 ## Available profiles
 
 Hardware checks on the ESP32-2432S028R with the ST7789 display cover the display, touch calibration,
-backlight, WiFi and Bambuddy setup, printer status and filament slots. The other nine profiles
+backlight, WiFi and Bambuddy setup, printer status and filament slots. The other eleven profiles
 compile in CI and still need hardware reports.
 
 | Board | Display | Touch controller | Build profile |
@@ -20,6 +20,8 @@ compile in CI and still need hardware reports.
 | ESP32-3248S035R | 3.5″ 480×320 ST7796 | Resistive XPT2046 | `esp32-3248s035r` |
 | ESP32-3248S035C | 3.5″ 480×320 ST7796 | Capacitive GT911 | `esp32-3248s035c` |
 | Guition JC2432W328C | 2.8″ 320×240 ST7789 | Capacitive CST820 | `jc2432w328c` |
+| Guition JC4827W543C | 4.3″ 480×272 NV3041A | Capacitive GT911 | `jc4827w543c` |
+| Guition JC4827W543R | 4.3″ 480×272 NV3041A | Resistive XPT2046 | `jc4827w543r` |
 | Wireless-Tag WT32-SC01 | 3.5″ 480×320 ST7796 | Capacitive FT6336 | `wt32-sc01` |
 
 The ESP32-2432S028R is often sold as the “Cheap Yellow Display.” Two USB ports often indicate ST7789
@@ -28,6 +30,10 @@ available. If the picture stays white or garbled, try the other ESP32-2432S028R 
 
 Resistive boards calibrate at first boot. Capacitive boards use a fixed touch orientation. The
 status screen works on boards with or without an RGB LED.
+
+The JC4827W543 profiles are ESP32-S3 images. A published full image for either one is written with
+`esptool --chip esp32s3 write-flash 0x0`. `jc4827w543c` is the glass capacitive board. `jc4827w543r`
+is the film resistive board. Neither has been run on the hardware yet.
 
 ## If the picture or the touch is wrong
 
@@ -39,8 +45,8 @@ any build flags. To change a flag, edit the matching file in `boards/`, then
 | Symptom | Adjustment |
 |---|---|
 | Red and blue are swapped | Switch `TFT_RGB_ORDER` between `TFT_RGB` and `TFT_BGR`. The ST7789 CYD profile sets BGR. For the ILI9341 CYD profile, try adding `-DTFT_RGB_ORDER=TFT_BGR`. |
-| Colours look like a negative | Switch between `TFT_INVERSION_ON` and `TFT_INVERSION_OFF`. On the ILI9341 CYD profile, try adding `-DTFT_INVERSION_ON=1`. |
-| Picture is upside down | Change `PANEL_ROTATION` between 1 and 3. On capacitive boards, also adjust the touch mirroring as described in the profile. Resistive boards prompt for a new calibration. |
+| Colours look like a negative | Switch between `TFT_INVERSION_ON` and `TFT_INVERSION_OFF`. On the ILI9341 CYD profile, try adding `-DTFT_INVERSION_ON=1`. On the JC4827W543, switch `PANEL_IPS` between 1 and 0. |
+| Picture is upside down | Change `PANEL_ROTATION` between 1 and 3. On capacitive boards, also adjust the touch mirroring as described in the profile. Resistive boards prompt for a new calibration. The JC4827W543 is already landscape, so use 0 and 2. |
 | Capacitive touch is mirrored | Toggle `TOUCH_MIRROR_X` or `TOUCH_MIRROR_Y` for the affected axis. |
 | Capacitive touch gives no response | Check the chip and I²C pins. For CST820 or FT6336, check whether the board needs a different `TOUCH_I2C_ADDR`. |
 | ILI9341 display is still garbled | Try changing `ILI9341_2_DRIVER` to `ILI9341_DRIVER`. |
@@ -53,8 +59,7 @@ profile or driver, follow the
 ## Screen sizes
 
 The interface scales from a 320×240 landscape layout. The screenshots below come from the desktop
-simulator. The 480×272 and 800×480 layouts are simulator examples and have no corresponding firmware
-profiles.
+simulator. The 800×480 layout is a simulator example and has no corresponding firmware profile.
 
 **320×240** · ESP32-2432S028R, ESP32-2432S024, ESP32-2432S032 and JC2432W328C
 
@@ -66,7 +71,7 @@ profiles.
 ![Printing at 480×320](screenshots/480x320/printing.png){ .screenshot }
 ![Maintenance at 480×320](screenshots/480x320/maintenance.png){ .screenshot }
 
-**480×272** · Simulator only
+**480×272** · Guition JC4827W543
 
 ![Printing at 480×272](screenshots/480x272/printing.png){ .screenshot }
 ![Maintenance at 480×272](screenshots/480x272/maintenance.png){ .screenshot }

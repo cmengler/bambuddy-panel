@@ -22,7 +22,13 @@
 #endif
 #include <TFT_eSPI.h>
 #else
+// Arduino_ESP32QSPI claims SPI2 (Arduino's FSPI on the S3). Touch takes SPI3 (HSPI).
+// VSPI is the separate bus on the original ESP32, and that name does not exist on the S3.
+#if defined(CONFIG_IDF_TARGET_ESP32S3)
+static SPIClass touchSpi(HSPI);
+#else
 static SPIClass touchSpi(VSPI);
+#endif
 #endif
 
 static XPT2046_Touchscreen touch(TOUCH_CS, TOUCH_IRQ);

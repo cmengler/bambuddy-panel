@@ -25,6 +25,9 @@ the example filename with your download’s name.
 esptool --chip esp32 write-flash 0x0 "your-board-full.bin"
 ```
 
+That chip flag is for the original ESP32. The Guition JC4827W543 profiles are ESP32-S3 images, so
+those use `--chip esp32s3`.
+
 Writing the full image erases saved WiFi, Bambuddy settings and touch calibration. For an existing
 panel, [update from its settings page](updating.md) to keep them.
 

@@ -25,6 +25,8 @@ lib_deps =
 lib_deps =
 [touch_xpt2046]
 lib_deps =
+[panel_nv3041a]
+lib_deps =
 """
     readme = f"""Bambuddy Panel {version}
 
@@ -32,7 +34,7 @@ Extract into an empty directory. Install PlatformIO Core 6.2.0. From this direct
 pio run -e cyd-st7789
 Replace cyd-st7789 with the profile matching your board. The first build downloads the
 pinned Espressif platform, tools and compiler. The framework/ directory contains the
-editable Arduino core and the ESP32 SDK used by this release. lib/ contains the panel's
+editable Arduino core and the ESP32 and ESP32-S3 SDKs used by this release. lib/ contains the panel's
 Arduino libraries. Edit framework/cores/esp32/ to change the core, run
 pio run -e cyd-st7789 -t clean
 then repeat the build to relink. The resulting application is
@@ -47,7 +49,7 @@ The build defaults to the dev version label. This archive accompanies the notice
             return None
         if item.issym() or item.islnk() or item.name.endswith(".pyc"):
             return None
-        if parts[:3] == ("framework", "tools", "sdk") and len(parts) > 3 and parts[3] != "esp32":
+        if parts[:3] == ("framework", "tools", "sdk") and len(parts) > 3 and parts[3] not in ("esp32", "esp32s3"):
             return None
         return item
 
@@ -59,10 +61,42 @@ The build defaults to the dev version label. This archive accompanies the notice
             tar.add(FRAMEWORK / name, arcname="framework/" + name, filter=keep)
         for name in ("lvgl", "ArduinoJson", "WiFiManager", "TFT_eSPI", "XPT2046_Touchscreen"):
             tar.add(ROOT / ".pio/libdeps/cyd-st7789" / name, arcname="lib/" + name, filter=keep)
+        tar.add(ROOT / ".pio/libdeps/jc4827w543c" / "GFX Library for Arduino",
+                arcname="lib/GFX Library for Arduino", filter=keep)
         for name, value in (("platformio_override.ini", override), ("REBUILD.txt", readme)):
             path = Path(work) / name
             path.write_text(value)
             tar.add(path, arcname=name)
+
+
+def image_header(bootloader):
+    """Flash mode, frequency and size from the bootloader image header."""
+    _, _, mode, size_freq = bootloader.read_bytes()[:4]
+    modes = {0: "qio", 1: "qout", 2: "dio", 3: "dout"}
+    sizes = {0: "1MB", 1: "2MB", 2: "4MB", 3: "8MB", 4: "16MB"}
+    freqs = {0: "40m", 1: "26m", 2: "20m", 0xF: "80m"}
+    return modes[mode], freqs[size_freq & 0xF], sizes[size_freq >> 4]
+
+
+def merge_image(build, dest):
+    """One full flash image.
+
+    The original ESP32 boots at 0x1000. An ESP32-S3 boots at 0x0. This PlatformIO
+    does not write flasher_args.json, so the chip comes from the linked SDK and the
+    flash settings come from the bootloader header.
+    """
+    s3 = "/sdk/esp32s3/" in (build / "firmware.map").read_text(errors="ignore")
+    mode, freq, size = image_header(build / "bootloader.bin")
+    app_offset = 0x10000
+    cmd = ["pio", "pkg", "exec", "-p", "tool-esptoolpy", "--", "esptool.py",
+           "--chip", "esp32s3" if s3 else "esp32", "merge_bin", "-o", str(dest),
+           "--flash_mode", mode, "--flash_freq", freq, "--flash_size", size,
+           hex(0x0 if s3 else 0x1000), str(build / "bootloader.bin"),
+           "0x8000", str(build / "partitions.bin"),
+           "0xe000", str(FRAMEWORK / "tools/partitions/boot_app0.bin"),
+           hex(app_offset), str(build / "firmware.bin")]
+    subprocess.run(cmd, cwd=ROOT, check=True)
+    return app_offset
 
 
 def main():
@@ -101,12 +135,8 @@ def main():
                 raise ValueError(f"{e} has an unexpected version, board or OTA configuration")
             prefix = f"bambuddy-panel-{version}-{e}"
             full = stage / (prefix + "-full.bin")
-            subprocess.run(["pio", "pkg", "exec", "-p", "tool-esptoolpy", "--", "esptool.py", "--chip", "esp32",
-                            "merge_bin", "-o", str(full), "--flash_mode", "dio", "--flash_freq", "40m",
-                            "--flash_size", "4MB", "0x1000", str(build / "bootloader.bin"), "0x8000",
-                            str(build / "partitions.bin"), "0xe000", str(FRAMEWORK / "tools/partitions/boot_app0.bin"),
-                            "0x10000", str(build / "firmware.bin")], cwd=ROOT, check=True)
-            if full.read_bytes()[0x10000:] != app:
+            app_offset = merge_image(build, full)
+            if full.read_bytes()[app_offset:] != app:
                 raise ValueError(f"{e} merged application differs")
             (stage / (prefix + "-app.bin")).write_bytes(app)
         with tempfile.TemporaryDirectory() as notices:

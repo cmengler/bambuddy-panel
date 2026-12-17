@@ -1,5 +1,6 @@
 {
   "Arduino-LGPL.txt": "https://raw.githubusercontent.com/espressif/arduino-esp32/dcc1105b0cf1322a437b354c336f2abf72b7e512/LICENSE.md",
+  "GFX-Library-for-Arduino/license.txt": "https://raw.githubusercontent.com/moononournation/Arduino_GFX/8a272dc20832d5d7ac36be93b344a5a6bf29032d/license.txt",
   "FontAwesome-LICENSE.txt": "https://raw.githubusercontent.com/FortAwesome/Font-Awesome/ba907eaec40fab01d410c3023a5572b2cb46cea6/LICENSE.txt",
   "Montserrat-OFL.txt": "https://raw.githubusercontent.com/JulietaUla/Montserrat/711e8ae6b4fa9d33d8482c9ec4871d906a345344/OFL.txt",
   "idf/LICENSE": "https://raw.githubusercontent.com/espressif/esp-idf/38eeba213aa695aabfd6d89aa9f5078dbe5a94c3/LICENSE",

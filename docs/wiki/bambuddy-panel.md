@@ -37,7 +37,7 @@ The screen follows the printer's state: progress, time left, layer and temperatu
 
 ## What you need
 
-- An ESP32-2432S028R ("Cheap Yellow Display": ESP32, 2.8" 320x240 resistive touchscreen, no PSRAM) and a 5 V USB supply. Build profiles also exist for its 2.4", 3.2" and 3.5" relatives, the Guition JC2432W328C and the WT32-SC01; those have only been compiled.
+- An ESP32-2432S028R ("Cheap Yellow Display": ESP32, 2.8" 320x240 resistive touchscreen, no PSRAM) and a 5 V USB supply. Build profiles also exist for its 2.4", 3.2" and 3.5" relatives, the Guition JC2432W328C, the Guition JC4827W543 (ESP32-S3, 4.3" 480x272) and the WT32-SC01; those have only been compiled.
 - A data-capable USB cable for flashing.
 - A Bambuddy [API key](../features/api-keys.md). The settings page suggests up to 16 printers and also accepts a printer id.
 

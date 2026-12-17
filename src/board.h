@@ -16,7 +16,10 @@
 #ifndef PANEL_TFT_ESPI
 #define PANEL_TFT_ESPI 0
 #endif
-#if PANEL_TFT_ESPI != 1
+#ifndef PANEL_NV3041A
+#define PANEL_NV3041A 0
+#endif
+#if PANEL_TFT_ESPI + PANEL_NV3041A != 1
 #error "The board's file must pull in one panel driver, e.g. ${panel_tft_espi.build_flags}"
 #endif
 

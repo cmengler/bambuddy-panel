@@ -10,7 +10,7 @@ the plate is clear while you’re at the printer.
 ## Get started
 
 1. [Identify your board](boards.md). The ESP32-2432S028R with the ST7789 display has been tested on
-   hardware. The other nine profiles have compile checks only.
+   hardware. The other eleven profiles have compile checks only.
 2. [Install and set up the panel](get-started.md) with a USB data cable, WiFi and a Bambuddy API
    key.
 3. [Learn the controls](using.md) for a running print, a finished plate, a held queue or a spool

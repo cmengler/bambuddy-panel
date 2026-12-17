@@ -9,11 +9,21 @@
 
 static inline void touch_i2c_begin(int settleMs)
 {
+#ifdef TOUCH_INT
+  // A GT911 takes address 0x5D when INT is low while it comes out of reset, and 0x14 when
+  // INT is high. Hold it low, then let it go so the chip can signal a touch on the same pin.
+  pinMode(TOUCH_INT, OUTPUT);
+  digitalWrite(TOUCH_INT, LOW);
+#endif
 #ifdef TOUCH_RST
   pinMode(TOUCH_RST, OUTPUT);
   digitalWrite(TOUCH_RST, LOW);
   delay(10);
   digitalWrite(TOUCH_RST, HIGH);
+#endif
+#ifdef TOUCH_INT
+  delay(5);
+  pinMode(TOUCH_INT, INPUT);
 #endif
   delay(settleMs);
   Wire.begin(TOUCH_SDA, TOUCH_SCL, 400000U);
