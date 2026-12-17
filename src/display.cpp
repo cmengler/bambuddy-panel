@@ -5,10 +5,16 @@
 #include "drivers/drivers.h"
 
 #include <lvgl.h>
+#if DRAW_BUF_IN_PSRAM
+#include <esp_heap_caps.h>
+#endif
 
-// LVGL renders into this strip (a tenth of the screen unless the board says otherwise) and
-// each strip is pushed to the panel.
+// LVGL renders into this buffer and each finished piece is pushed to the panel.
+// Most boards use a strip in static RAM. A board with DRAW_BUF_IN_PSRAM uses one full
+// frame in PSRAM instead, allocated in display_begin.
+#if !DRAW_BUF_IN_PSRAM
 alignas(4) static uint8_t drawBuf[SCREEN_W * DRAW_BUF_ROWS * 2];
+#endif
 
 static uint32_t tick_cb() { return millis(); }
 
@@ -88,7 +94,20 @@ void display_begin()
 
   lv_display_t *disp = lv_display_create(SCREEN_W, SCREEN_H);
   lv_display_set_flush_cb(disp, flush_cb);
+#if DRAW_BUF_IN_PSRAM
+  // One write of the whole frame. Strips leave a line every DRAW_BUF_ROWS on the NV3041A.
+  size_t bytes = (size_t)SCREEN_W * SCREEN_H * 2;
+  uint8_t *buf = (uint8_t *)heap_caps_aligned_alloc(4, bytes, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+  lv_display_render_mode_t mode = LV_DISPLAY_RENDER_MODE_FULL;
+  if (!buf) {
+    bytes = (size_t)SCREEN_W * DRAW_BUF_ROWS * 2;
+    buf = (uint8_t *)heap_caps_aligned_alloc(4, bytes, MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+    mode = LV_DISPLAY_RENDER_MODE_PARTIAL;
+  }
+  if (buf) lv_display_set_buffers(disp, buf, nullptr, bytes, mode);
+#else
   lv_display_set_buffers(disp, drawBuf, nullptr, sizeof(drawBuf), LV_DISPLAY_RENDER_MODE_PARTIAL);
+#endif
 
   lv_indev_t *indev = lv_indev_create();
   lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);

@@ -93,6 +93,7 @@ For an SPI panel that TFT_eSPI supports, with one of the touch chips there is a 
 | `BACKLIGHT_PIN` | no | PWM backlight |
 | `LED_R`, `LED_G`, `LED_B`, `LED_ACTIVE_LOW` | no | Status LED; all three pins or none |
 | `DRAW_BUF_ROWS` | no (`SCREEN_H / 10`) | Rows drawn at a time. The buffer is static RAM: `SCREEN_W` x rows x 2 bytes |
+| `DRAW_BUF_IN_PSRAM` | no | One full frame in PSRAM, flushed once. For a panel whose strip seams show |
 | `LV_FONT_MONTSERRAT_nn=1` | bigger screens | Text sizes, see below |
 
 ## Screen sizes
@@ -141,10 +142,11 @@ touch chip) needs a driver first:
    grid, the calibration screen never shows, and a touch at start-up goes straight to setup.
    `src/drivers/touch_i2c.h` has the I2C bus and reset for such a chip.
 
-The JC4827W543 is the first of those: QSPI rather than RGB, so it still draws a strip at a time
-and the backlight is an ordinary PWM pin. Not there yet, and each needs a small change outside
-the driver when its first board arrives: a backlight the panel driver controls (AMOLED), and a
-draw buffer in PSRAM. Both come with the ESP32-S3 boards with 4.3" to 7" RGB panels
-(ESP32-8048S043, -S050, -S070 and their like).
+The JC4827W543 is the first of those: QSPI rather than RGB, so the backlight is an ordinary PWM
+pin. It sets `DRAW_BUF_IN_PSRAM` and draws one full frame, because a strip at a time leaves a
+seam on the NV3041A. Not there yet, and it needs a small change outside the driver when its
+first board arrives: a backlight the panel driver controls (AMOLED). That comes with the
+ESP32-S3 boards with 4.3" to 7" RGB panels (ESP32-8048S043, -S050, -S070 and their like), which
+also want the PSRAM frame.
 
 Give each physical profile a stable `BOARD_ENV` in its build flags. Custom environments that extend the profile inherit its firmware-update compatibility marker.

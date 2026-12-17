@@ -72,6 +72,12 @@
 #define DRAW_BUF_ROWS (SCREEN_H / 10)
 #endif
 
+// 1: one full frame in PSRAM, flushed in one go. A strip at a time leaves a seam on some
+// controllers (the NV3041A). Needs PSRAM; boards without it leave this at 0.
+#ifndef DRAW_BUF_IN_PSRAM
+#define DRAW_BUF_IN_PSRAM 0
+#endif
+
 // Backlight on a PWM pin. Leave BACKLIGHT_PIN out when the panel driver switches the light.
 #ifdef BACKLIGHT_PIN
 #ifndef BACKLIGHT_CHANNEL
