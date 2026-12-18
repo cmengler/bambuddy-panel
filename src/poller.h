@@ -41,5 +41,13 @@ struct Poller {
 // list when it was asked for. Bumps s.seq.
 void poll_once(Poller &p, Snapshot &s, FetchFn fetch, void *ctx);
 
+// How often the open printer's screen re-reads the printer list, to notice a second printer.
+static const uint32_t ROSTER_NAMES_MS = 60000;
+
+// GET /printers/, then (when `withStatus`) each printer's short status, up to MAX_PRINTERS.
+// On a failed list request leaves `r` as it was and returns false. Does not touch `r.seq`
+// or `r.attempted`; the caller owns those.
+bool poll_roster(Roster &r, FetchFn fetch, void *ctx, bool withStatus);
+
 // After a command came back with `code`: marks what must be read again soon.
 void poller_after_command(Poller &p, const Job &job, int code);

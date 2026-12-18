@@ -51,6 +51,22 @@ bool settings_save(const Settings &candidate)
   return true;
 }
 
+bool settings_set_printer(int printerId)
+{
+  if (printerId <= 0 || !settings.url.length() || !settings.key.length()) return false;
+  if (printerId == settings.printerId) return true;
+  JsonDocument record;
+  record["url"] = settings.url;
+  record["key"] = settings.key;
+  record["printer"] = printerId;
+  String encoded;
+  if (record.overflowed() || serializeJson(record, encoded) != measureJson(record)) return false;
+  Preferences p;
+  if (!p.begin(NS, false) || p.putString("config-v1", encoded) != encoded.length()) return false;
+  settings.printerId = printerId; // the strings stay put: the poller may be reading them
+  return true;
+}
+
 void settings_request_setup()
 {
   Preferences p;

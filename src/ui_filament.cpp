@@ -241,14 +241,20 @@ static void make_grid()
 
 bool filament_showing() { return showing; }
 
-void filament_close()
+static void filament_free(bool now)
 {
   showing = false;
   rows = grid = nullptr; // they go with the box
   if (!box) return;
-  lv_obj_delete_async(box); // not at once: Back is one of its own buttons
+  // Back is one of this screen's own buttons, so a tap of it frees the screen afterwards.
+  if (now) lv_obj_delete(box);
+  else lv_obj_delete_async(box);
   box = nullptr;
 }
+
+void filament_close() { filament_free(false); }
+
+void filament_drop() { filament_free(true); }
 
 // Call often. True when the screen should be drawn again: it closed itself after a while
 // untouched, or the spool list it is waiting for has come (or failed).

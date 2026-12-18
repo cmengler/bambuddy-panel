@@ -122,6 +122,32 @@ struct Snapshot {
   bool toastBad = false;   // the command failed
 };
 
+// One row of the printer list. The list polls a narrow status, not the whole Snapshot.
+enum class PrinterPill : uint8_t { Printing, Paused, Error, Idle, Offline };
+
+struct PrinterCard {
+  int id = 0;
+  char name[24] = "";
+  char model[51] = ""; // as Bambuddy stores it; empty when the printer has none
+  char job[48] = ""; // the file, without its extension; the screen words an idle row itself
+  float progress = 0; // 0..100
+  int remainingMin = 0;
+  PrinterPill pill = PrinterPill::Offline;
+};
+
+static const int MAX_PRINTERS = 16; // the same cap as the setup page's suggestions
+
+struct Roster {
+  uint32_t seq = 0;    // goes up when a list attempt finishes; the screen redraws then
+  bool attempted = false; // a list request has finished, whether or not it worked
+  bool known = false;  // the list request succeeded; `count` is then everyone the key can see
+  int count = 0;
+  int connected = 0;   // pills other than Offline
+  int printing = 0;
+  int errors = 0;
+  PrinterCard printers[MAX_PRINTERS];
+};
+
 enum class Command : uint8_t {
   Pause,
   Resume,
@@ -158,6 +184,11 @@ bool bambuddy_begin(); // starts the background task; call once, after WiFi is s
 // Queues a command and returns at once. False when the queue is full.
 bool bambuddy_send(Command c, int arg = 0, int arg2 = 0, CommandTarget target = {}, uint32_t request = 0);
 void bambuddy_snapshot(Snapshot &out);
+void bambuddy_roster(Roster &out);
+// The list is on screen: poll every printer's short status, and not the open printer's queue.
+void bambuddy_watch_fleet();
+// Manage this printer. The task drops the previous printer's snapshot before it polls.
+void bambuddy_select(int printerId);
 
 // The spool list is too big to hand around whole: the background task keeps it, and the
 // screen asks for the few rows it is showing. Send Command::LoadSpools to have it read.

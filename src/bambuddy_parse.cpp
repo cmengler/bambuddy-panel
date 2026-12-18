@@ -92,6 +92,40 @@ static float number(JsonVariantConst v, float fallback, float lo, float hi)
 
 static int whole(JsonVariantConst v, int lo, int hi) { return (int)number(v, 0, (float)lo, (float)hi); }
 
+static bool hms_counts(JsonObjectConst e); // below; the printer page and the list share it
+
+void card_filter(JsonDocument &filter)
+{
+  for (const char *k : {"name", "connected", "state", "current_print", "subtask_name", "progress", "remaining_time"})
+    filter[k] = true;
+  for (const char *k : {"description", "full_code", "severity", "actions"}) filter["hms_errors"][0][k] = true;
+}
+
+static bool named(const char *state, const char *want) { return state && strcmp(state, want) == 0; }
+
+void parse_printer_card(JsonDocument &doc, PrinterCard &card)
+{
+  const char *name = doc["name"] | "";
+  if (name[0]) copy_ascii(card.name, sizeof(card.name), name);
+  bool connected = doc["connected"] | false;
+  const char *state = doc["state"] | "";
+  const char *job = doc["subtask_name"];
+  if (!job || !*job) job = doc["current_print"];
+  copy_name(card.job, sizeof(card.job), job);
+  card.progress = number(doc["progress"], 0, 0, 100);
+  card.remainingMin = whole(doc["remaining_time"], 0, 100000);
+
+  int errors = 0;
+  for (JsonObjectConst e : doc["hms_errors"].as<JsonArrayConst>())
+    if (hms_counts(e)) errors++;
+
+  if (!connected) card.pill = PrinterPill::Offline;
+  else if (named(state, "PAUSE")) card.pill = PrinterPill::Paused;
+  else if (named(state, "RUNNING") || named(state, "PREPARE") || named(state, "SLICING")) card.pill = PrinterPill::Printing;
+  else if (named(state, "FAILED") || errors > 0) card.pill = PrinterPill::Error;
+  else card.pill = PrinterPill::Idle;
+}
+
 void status_filter(JsonDocument &filter)
 {
   for (const char *k : {"name", "connected", "state", "current_print", "subtask_name", "progress",

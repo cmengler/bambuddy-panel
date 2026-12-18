@@ -132,6 +132,92 @@ void poll_once(Poller &p, Snapshot &s, FetchFn fetch, void *ctx)
   s.seq++;
 }
 
+static void tally(Roster &r)
+{
+  r.connected = r.printing = r.errors = 0;
+  for (int i = 0; i < r.count; i++) {
+    PrinterPill pill = r.printers[i].pill;
+    if (pill != PrinterPill::Offline) r.connected++;
+    if (pill == PrinterPill::Printing) r.printing++;
+    if (pill == PrinterPill::Error) r.errors++;
+  }
+}
+
+// The card already on `r` for this id, so a name-only refresh keeps the progress it had.
+static const PrinterCard *previous(const Roster &r, int id)
+{
+  for (int i = 0; i < r.count; i++)
+    if (r.printers[i].id == id) return &r.printers[i];
+  return nullptr;
+}
+
+bool poll_roster(Roster &r, FetchFn fetch, void *ctx, bool withStatus)
+{
+  JsonDocument listFilter;
+  ResponseDocument list;
+  listFilter[0]["id"] = true;
+  listFilter[0]["name"] = true;
+  listFilter[0]["model"] = true;
+  if (fetch("/api/v1/printers/", list, listFilter, ctx) != 200 || !list.is<JsonArray>()) return false;
+
+  // The rows and the roster being built are static, not on the stack. Sixteen cards are
+  // several kilobytes, and this runs on the background task while an HTTP reply is parsed.
+  // Sitting on that task's stack rebooted the panel at "Asking Bambuddy...".
+  struct Row {
+    int id;
+    char name[24];
+    char model[51];
+  };
+  static Row rows[MAX_PRINTERS];
+  int n = 0;
+  for (JsonObjectConst p : list.as<JsonArray>()) {
+    if (n >= MAX_PRINTERS) break;
+    int id = p["id"] | 0;
+    if (id <= 0) continue;
+    Row &row = rows[n++];
+    row = Row();
+    row.id = id;
+    copy_ascii(row.name, sizeof(row.name), p["name"] | "Printer");
+    copy_ascii(row.model, sizeof(row.model), p["model"] | "");
+  }
+
+  static Roster next;
+  next = Roster();
+  next.seq = r.seq;
+  next.attempted = r.attempted;
+  JsonDocument filter;
+  if (withStatus) card_filter(filter);
+  for (int i = 0; i < n; i++) {
+    PrinterCard &card = next.printers[next.count++];
+    card.id = rows[i].id;
+    memcpy(card.name, rows[i].name, sizeof(card.name));
+    // A name-only refresh keeps the job it already had. `r` is still that roster here.
+    if (!withStatus)
+      if (const PrinterCard *old = previous(r, rows[i].id)) {
+        memcpy(card.job, old->job, sizeof(card.job));
+        card.progress = old->progress;
+        card.remainingMin = old->remainingMin;
+        card.pill = old->pill;
+      }
+    // The model lives on the printer record, so a name-only refresh still updates it.
+    copy_ascii(card.model, sizeof(card.model), rows[i].model);
+    if (!withStatus) continue;
+    char path[48];
+    snprintf(path, sizeof(path), "/api/v1/printers/%d/status", card.id);
+    ResponseDocument doc;
+    char name[sizeof(card.name)];
+    memcpy(name, card.name, sizeof(name));
+    if (fetch(path, doc, filter, ctx) == 200) parse_printer_card(doc, card);
+    else card.pill = PrinterPill::Offline;
+    if (!card.name[0]) memcpy(card.name, name, sizeof(card.name));
+  }
+
+  next.known = true;
+  tally(next);
+  r = next;
+  return true;
+}
+
 void poller_after_command(Poller &p, const Job &job, int code)
 {
   if (job.cmd == Command::PerformTask) p.tasksStale = true;

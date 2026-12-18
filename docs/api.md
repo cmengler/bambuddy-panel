@@ -14,6 +14,9 @@ wakes the worker early.
 | When | GET path | Purpose |
 |---|---|---|
 | During setup | `/printers/` | Suggest up to 16 visible printers |
+| While the printer list is on screen | `/printers/` | List up to 16 printers the key can see, and each printer's model for its card |
+| While the printer list is on screen | `/printers/{id}/status` | Read each printer’s name, job, progress and errors for its row |
+| About every 60 seconds, while one printer is open | `/printers/` | Notice when another printer appears, so the list can be opened |
 | On save and each poll | `/printers/{id}/status` | Check the selected printer and read its state |
 | Each successful status poll | `/queue/?status=pending,skipped,printing&printer_id={id}` | Read waiting, held and starting jobs |
 | Outside preparing, slicing, printing and paused states | `/print-log/?printer_id={id}&limit=1` | Read the printer’s last finished print (its run) and any pending outcome question |

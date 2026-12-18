@@ -134,13 +134,20 @@ static void build()
 
 bool tasks_showing() { return showing; }
 
-void tasks_close()
+static void tasks_free(bool now)
 {
   showing = false;
   if (!maintBox) return;
-  lv_obj_delete_async(maintBox); // not at once: Back and the gear are its own buttons
+  // Back and the gear are this screen's own buttons, so a tap of theirs frees it afterwards.
+  // ui_update is not one of those taps and needs the memory before it builds the next screen.
+  if (now) lv_obj_delete(maintBox);
+  else lv_obj_delete_async(maintBox);
   maintBox = nullptr;
 }
+
+void tasks_close() { tasks_free(false); }
+
+void tasks_drop() { tasks_free(true); }
 
 bool tasks_idle_timeout()
 {

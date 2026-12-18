@@ -15,6 +15,9 @@ extern Settings settings;
 
 void settings_load();
 bool settings_save(const Settings &candidate);
+// Remembers which printer the panel is managing, without rewriting the address or the key
+// the poller is reading.
+bool settings_set_printer(int printerId);
 
 // "Open settings" on the running panel: remembered across the restart that gets it there.
 void settings_request_setup();

@@ -28,7 +28,13 @@ int ui_message_pressed(); // 1 or 2, once, after that button was tapped; else 0
 
 void ui_calibrate(int step, int total, int x, int y); // a cross to tap at x,y; draws at once
 void ui_update(const Snapshot &s);                    // call often; redraws only on change
+void ui_set_roster(const Roster &r);                  // the printer list; call alongside ui_update
 
 // Restarts the panel, into its settings screen or into normal running. Not part of the UI:
 // main.cpp has the panel's, the simulator its own.
 void panel_restart(bool intoSettings);
+// Manage this printer from now on, and remember it. The screen keeps the list up until that
+// printer's first status arrives.
+void panel_select_printer(int printerId);
+// The printer list is on screen: poll the fleet, not the one printer.
+void panel_show_printers();

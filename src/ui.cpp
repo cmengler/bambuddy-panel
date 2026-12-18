@@ -43,6 +43,10 @@ static View view = View::Offline;
 static ViewOptions options;
 static Snapshot rendered; // exactly the state used to label the visible controls
 static const Snapshot *latest = nullptr;
+static Roster latestRoster;
+static bool bootDecided = false;
+static uint32_t shownRoster = UINT32_MAX;
+static int waitPrinter = 0; // the list has closed and this printer's first status has not arrived
 static uint32_t nextRequest = 0;
 static int shownArchive = 0, shownRun = 0; // the print the outcome question is about
 static int errorShown = 0;                 // which of the errors is on screen
@@ -366,6 +370,8 @@ static void hide_notice()
 
 // ---------------------------------------------------------------- commands under way
 
+void ui_cancel_pending() { pend.active = false; }
+
 void ui_send(Command c, int arg, int arg2)
 {
   if (pend.active) return;
@@ -510,6 +516,7 @@ static void build_status(lv_obj_t *scr)
   lv_obj_set_size(header, ui.w, px(HEADER_H));
   lv_obj_set_style_pad_hor(header, px(10), 0);
   lv_obj_set_flex_align(header, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  printers_create(header); // the back arrow; hidden until more than one printer is known
   lblName = ui_label(header, ui.medium, C_TEXT, 0, 0, 0);
   lv_obj_set_flex_grow(lblName, 1);
   filament_create(header);
@@ -1095,6 +1102,13 @@ static bool wants_someone()
   }
 }
 
+void ui_set_roster(const Roster &r)
+{
+  latestRoster = r;
+  printers_set(r);
+  if (printers_showing() && r.seq != shownRoster) ui_redraw_soon();
+}
+
 void ui_update(const Snapshot &s)
 {
   latest = &s;
@@ -1156,19 +1170,65 @@ void ui_update(const Snapshot &s)
     ui_redraw_soon();
   }
 
-  if (s.seq != shownSeq && s.seq != 0 && !holding) {
-    if (pressed) lv_indev_wait_release(lv_indev_get_next(nullptr));
-    rendered = s;
-    view = pick_view(s, options);
-    draw(s);
-    shownSeq = s.seq; // after draw: a message screen resets it
+  if (s.printerId > 0 && !waitPrinter) printers_note(s.printerId);
+  if (!bootDecided && latestRoster.attempted) {
+    bootDecided = true;
+    if (latestRoster.known && latestRoster.count > 1) printers_open();
+    else if (latestRoster.known && latestRoster.count == 1 && latestRoster.printers[0].id > 0)
+      panel_select_printer(latestRoster.printers[0].id);
+  }
+  if (latestRoster.attempted) printers_set_back(latestRoster.known && latestRoster.count > 1);
+  // The list closes on the tap. The printer page waits until that printer has been read, so the
+  // previous one's job does not flash, and a printer that has not answered is not "Offline" yet.
+  int opened = 0;
+  if (!holding && printers_claim(opened)) {
+    const char *name = "Printer";
+    for (int i = 0; i < latestRoster.count; i++)
+      if (latestRoster.printers[i].id == opened && latestRoster.printers[i].name[0])
+        name = latestRoster.printers[i].name;
+    printers_close();
+    shownSeq = UINT32_MAX;
+    if (s.printerId == opened && s.seq != 0) printers_note(opened);
+    else {
+      waitPrinter = opened;
+      ui_message("Opening", name, true);
+    }
+  }
+  if (waitPrinter && !holding && s.printerId == waitPrinter && s.seq != 0) {
+    printers_note(waitPrinter);
+    waitPrinter = 0;
+    shownSeq = UINT32_MAX;
   }
 
-  if (s.seq != 0) update_led(s);
+  bool list = printers_showing();
+  bool drawList = list && (shownSeq == UINT32_MAX || latestRoster.seq != shownRoster);
+  bool drawStatus = !list && !waitPrinter && s.seq != shownSeq && s.seq != 0 && !holding;
+  if (drawList || drawStatus) {
+    // A status redraw can change what a button does, so a finger still down must not land on it.
+    // The list redraws in place: cancelling the press there is what made a tap do nothing.
+    if (pressed && !list) lv_indev_wait_release(lv_indev_get_next(nullptr));
+    rendered = s;
+    view = pick_view(s, options);
+    if (list) {
+      drop_message();
+      drop_calibration();
+      tasks_drop();
+      filament_drop();
+      show(mainBox, false);
+      printers_draw();
+      shownRoster = latestRoster.seq;
+      shownSeq = s.seq;
+    } else {
+      draw(s);
+      shownSeq = s.seq; // after draw: a message screen resets it
+    }
+  }
+
+  if (s.seq != 0 && !waitPrinter) update_led(s);
 
   // Bright while someone is at the panel or should come to it; dimmed otherwise.
   if (pressed) ui_touched();
   bool status = !lv_obj_has_flag(mainBox, LV_OBJ_FLAG_HIDDEN);
-  bool rest = s.seq != 0 && status && !wants_someone() && !lost && !pend.active;
+  bool rest = printers_showing() || (s.seq != 0 && status && !wants_someone() && !lost && !pend.active);
   set_dimmed(rest && millis() - activeAt > DIM_AFTER_MS);
 }

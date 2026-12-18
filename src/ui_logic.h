@@ -96,3 +96,15 @@ const Assignment *assignment_of(const Snapshot &s, const Slot &slot);
 
 // The progress bar and percentage: whole percent, rounded down, so 99.6 never reads as done.
 int progress_percent(const Snapshot &s);
+
+// The printer list shows this many rows, and its buttons move a whole page.
+static const int PRINTER_PAGE = 4;
+
+struct PrinterWindow {
+  int page = 0;   // clamped into range
+  int pages = 1;  // at least one, so an empty list still has a track
+  int first = 0;  // index of the first row on this page
+  int count = 0;  // rows on this page
+  bool up = false, down = false; // the page buttons have somewhere to go
+};
+PrinterWindow printer_window(int total, int page);

@@ -38,13 +38,17 @@ The default window shows a 320×240 panel at 2× scale. Use the left and right a
 printer states, click or hold with the mouse, and press **Q** to quit. Button presses update the
 simulated state and print the request to the terminal.
 
-To view a real Bambuddy printer, set `BAMBUDDY_URL` to the HTTP server address, `BAMBUDDY_KEY` to a
-read-only API key, and `BAMBUDDY_PRINTER` to the numeric printer ID in your environment. Start the
-built simulator in live mode.
+To view a real Bambuddy, set `BAMBUDDY_URL` to the HTTP server address and `BAMBUDDY_KEY` to a
+read-only API key. Start the built simulator in live mode.
 
 ```bash
 .pio/build/sim/program --live
 ```
+
+When that Bambuddy has more than one printer, the window opens on the printer list. Tap a printer
+to manage it, and the back arrow to return to the list. `BAMBUDDY_PRINTER` is optional: set it to
+a numeric printer id to outline that printer on the list, and to open it when the list cannot be
+read. A Bambuddy with one printer opens that printer directly.
 
 Live mode reads status and suppresses writes. Both modes accept a screen size, for example
 `--size 480x320`. Use hardware to check actual display colours, touch accuracy, WiFi and update

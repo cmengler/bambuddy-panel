@@ -117,7 +117,8 @@ static void process_command(const QueuedCommand &command)
   Request r;
   CommandReply reply;
   int code = command_stale(job, local, command.expected, millis() - command.queuedAt);
-  if (!code && !command_request(job, settings.printerId, r)) code = ERR_STALE;
+  // The printer the button was pressed for, not whichever one is selected by the time this runs.
+  if (!code && !command_request(job, command.expected.printer, r)) code = ERR_STALE;
   if (!code) {
     code = send_request(job, r, reply);
     Serial.printf("[bambuddy] %s %s -> %d\n", r.method, r.path, code);
@@ -132,25 +133,135 @@ static void process_command(const QueuedCommand &command)
   vTaskDelay(pdMS_TO_TICKS(SETTLE_MS));
 }
 
+// What the screen asked for between polls. The task is the only one that changes `poller`.
+static TaskHandle_t worker = nullptr;
+static Roster localRoster, sharedRoster;
+struct Wish {
+  uint32_t seq = 0;
+  bool fleet = false;
+  int printerId = 0;
+};
+static Wish wish, applied;
+static bool discover = true;
+static bool fleet = false;
+static uint32_t namesAt = 0;
+
+static void wish_for(bool toFleet, int printerId)
+{
+  if (!lock) return;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  wish.fleet = toFleet;
+  wish.printerId = printerId;
+  wish.seq++;
+  xSemaphoreGive(lock);
+  if (worker) xTaskNotifyGive(worker);
+}
+
+// The previous printer's job must not flash under the new one's name.
+static void reset_printer(int id)
+{
+  uint32_t toastSeq = local.toastSeq;
+  local = Snapshot();
+  local.toastSeq = toastSeq;
+  local.printerId = id;
+  local.seq = 0;
+  poller.printerId = id;
+  poller.tasksStale = poller.settingsStale = poller.assignedStale = true;
+  poller.tasksPolledAt = poller.settingsPolledAt = poller.assignedPolledAt = 0;
+  poller.misses = 0;
+  poller.workedOnId = 0;
+  poller.answeredAt = 0;
+  poller.refusedArchive = poller.refusedRun = 0;
+}
+
+static void apply_wish()
+{
+  Wish w;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  w = wish;
+  xSemaphoreGive(lock);
+  if (w.seq == applied.seq) return;
+  applied = w;
+  discover = false;
+  fleet = w.fleet;
+  if (w.fleet || w.printerId <= 0) return;
+  if (w.printerId != poller.printerId) reset_printer(w.printerId);
+  else poller.printerId = w.printerId;
+}
+
+// A command queued for the printer we just left is not sent on to the next one.
+static void reject_queued(const QueuedCommand &command)
+{
+  snprintf(local.toast, sizeof(local.toast), "Status changed. Check the screen.");
+  local.toastBad = true;
+  local.answeredRequest = command.request;
+  local.settledRequest = command.request;
+  local.toastSeq++;
+}
+
+static void read_roster(bool withStatus)
+{
+  bool first = !localRoster.attempted;
+  bool ok = poll_roster(localRoster, fetch, nullptr, withStatus);
+  if (ok || first) {
+    localRoster.attempted = true;
+    localRoster.seq++;
+  }
+  // A failed refresh waits out the minute too, or a silent server would be asked on every pass.
+  if (ok || !withStatus) namesAt = millis();
+}
+
 static void task(void *)
 {
+  worker = xTaskGetCurrentTaskHandle();
   uint32_t healthAt = 0;
   for (;;) {
+    uint32_t wait = (local.seq || localRoster.attempted) ? POLL_MS : 0;
+    ulTaskNotifyTake(pdTRUE, wait ? pdMS_TO_TICKS(wait) : 0);
+
     QueuedCommand command;
-    bool received = xQueueReceive(commands, &command, local.seq ? pdMS_TO_TICKS(POLL_MS) : 0) == pdTRUE;
+    bool received = xQueueReceive(commands, &command, 0) == pdTRUE;
     bool loadSpools = received && command.job.cmd == Command::LoadSpools;
-    if (loadSpools) {
-      poller_after_command(poller, command.job, 0);
-      publish_spools();
-    } else if (received) {
-      process_command(command);
+
+    // The first pass lists printers before any wish, so a wake at startup cannot skip it.
+    bool listed = false;
+    if (discover) {
+      read_roster(true);
+      listed = true;
+      discover = false;
+      int count = localRoster.known ? localRoster.count : 0;
+      if (count > 1) {
+        fleet = true;
+      } else {
+        fleet = false;
+        int id = count == 1 ? localRoster.printers[0].id : settings.printerId;
+        if (id > 0 && id != poller.printerId) reset_printer(id);
+        else if (id > 0) poller.printerId = id;
+        namesAt = millis();
+      }
+    } else {
+      apply_wish();
     }
-    poll_once(poller, local, fetch, nullptr);
-    if (loadSpools) publish_spools();
-    else if (received) local.settledRequest = command.request;
+
+    if (fleet) {
+      if (received) reject_queued(command);
+      if (!listed) read_roster(true);
+    } else {
+      if (loadSpools) {
+        poller_after_command(poller, command.job, 0);
+        publish_spools();
+      } else if (received) {
+        process_command(command);
+      }
+      poll_once(poller, local, fetch, nullptr);
+      if (loadSpools) publish_spools();
+      else if (received) local.settledRequest = command.request;
+      if (millis() - namesAt >= ROSTER_NAMES_MS) read_roster(false);
+    }
 
     xSemaphoreTake(lock, portMAX_DELAY);
     shared = local;
+    sharedRoster = localRoster;
     xSemaphoreGive(lock);
 
     if (millis() - healthAt >= HEALTH_LOG_MS) {
@@ -165,10 +276,12 @@ static void task(void *)
 bool bambuddy_begin()
 {
   poller.printerId = settings.printerId;
+  local.printerId = settings.printerId; // so the list can outline it before a status has arrived
   poller.spools = &taskSpools;
   lock = xSemaphoreCreateMutex();
   commands = xQueueCreate(4, sizeof(QueuedCommand));
-  if (lock && commands && xTaskCreatePinnedToCore(task, "bambuddy", 8192, nullptr, 1, nullptr, 0) == pdPASS)
+  // 12 KB: the HTTP client and the JSON reader sit on this stack. The roster itself does not.
+  if (lock && commands && xTaskCreatePinnedToCore(task, "bambuddy", 12288, nullptr, 1, nullptr, 0) == pdPASS)
     return true;
   if (commands) vQueueDelete(commands);
   if (lock) vSemaphoreDelete(lock);
@@ -180,8 +293,22 @@ bool bambuddy_begin()
 bool bambuddy_send(Command c, int arg, int arg2, CommandTarget target, uint32_t request)
 {
   QueuedCommand queued = {{c, arg, arg2}, target, request, millis()};
-  return commands && xQueueSend(commands, &queued, 0) == pdTRUE;
+  if (!commands || xQueueSend(commands, &queued, 0) != pdTRUE) return false;
+  if (worker) xTaskNotifyGive(worker); // the task waits on a notification, not on the queue
+  return true;
 }
+
+void bambuddy_roster(Roster &out)
+{
+  if (!lock) return;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  out = sharedRoster;
+  xSemaphoreGive(lock);
+}
+
+void bambuddy_watch_fleet() { wish_for(true, 0); }
+
+void bambuddy_select(int printerId) { wish_for(false, printerId); }
 
 int bambuddy_spools(const char *material, int offset, Spool *out, int max, int &total, SpoolState &state)
 {

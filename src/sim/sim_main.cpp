@@ -2,7 +2,8 @@
 //
 //   program                 interactive, made-up states (Left/Right to switch, Q to quit)
 //   program --live          interactive, read-only status from a real Bambuddy
-//                           (BAMBUDDY_URL, BAMBUDDY_KEY, BAMBUDDY_PRINTER in the environment)
+//                           (BAMBUDDY_URL and BAMBUDDY_KEY; the printer list chooses which
+//                           one, and BAMBUDDY_PRINTER is optional)
 //   program --shots <dir>   no window; writes a .bmp of every screen the panel can show, the
 //                           same with the touch targets framed (targets/), and checks.txt
 //   program --web <dir>     writes the settings web page as the panel would serve it, in each
@@ -45,6 +46,15 @@ static Snapshot cur;
 static int screenW = 320, screenH = 240; // --size
 static bool live = false;
 static bool ledR, ledG, ledB;
+static Poller poller;
+// Live mode, mirroring the panel's background task: list printers first, and while the list is
+// on screen keep reading the fleet instead of one printer's queue.
+static Roster liveRoster;
+static bool liveFleet = false;
+static bool liveDiscover = true;
+static bool livePollSoon = false;
+static uint32_t liveNamesAt = 0;
+static int savedPrinterId = 0; // BAMBUDDY_PRINTER, when it was set
 
 // ---------------------------------------------------------------- what the panel code calls
 
@@ -87,6 +97,48 @@ void display_brightness(uint8_t percent) { backlight = percent; }
 void panel_restart(bool intoSettings)
 {
   printf("[sim] the panel would restart%s\n", intoSettings ? " into its settings screen" : "");
+}
+
+// The previous printer's job must not flash under the new one's name.
+static void reset_live_printer(int id)
+{
+  uint32_t toastSeq = cur.toastSeq;
+  cur = Snapshot();
+  cur.toastSeq = toastSeq;
+  cur.printerId = id;
+  poller.printerId = id;
+  poller.tasksStale = poller.settingsStale = poller.assignedStale = true;
+  poller.tasksPolledAt = poller.settingsPolledAt = poller.assignedPolledAt = 0;
+  poller.misses = 0;
+  poller.workedOnId = 0;
+  poller.answeredAt = 0;
+  poller.refusedArchive = poller.refusedRun = 0;
+}
+
+void panel_select_printer(int id)
+{
+  if (!live) {
+    cur.printerId = id; // the screenshot tour checks the tap landed on this printer
+    return;
+  }
+  bool wasFleet = liveFleet;
+  liveFleet = false;
+  if (id <= 0) return;
+  if (id != poller.printerId) {
+    reset_live_printer(id);
+    livePollSoon = true; // the list stays up until this printer's first status
+  } else {
+    poller.printerId = id;
+    cur.printerId = id;
+    if (wasFleet) livePollSoon = true;
+  }
+}
+
+void panel_show_printers()
+{
+  if (!live) return;
+  liveFleet = true;
+  livePollSoon = true;
 }
 
 static void toast(const char *text, bool bad)
@@ -259,7 +311,7 @@ static void bambuddy_tick()
     sent.waiting = false;
     cur.answeredRequest = sent.request;
     Request r;
-    bool any = command_request(sent.job, live ? atoi(getenv("BAMBUDDY_PRINTER")) : 1, r);
+    bool any = command_request(sent.job, live ? poller.printerId : 1, r);
     printf("[sim] would send: %s %s %s\n", any ? r.method : "(nothing)", r.path, r.body);
     if (live) {
       cur.settledRequest = sent.request;
@@ -332,8 +384,6 @@ static int fetch(const char *path, JsonDocument &doc, const JsonDocument &filter
   if (code == 200 && deserializeJson(doc, body, DeserializationOption::Filter(filter))) return ERR_BAD_JSON;
   return static_cast<int>(code);
 }
-
-static Poller poller;
 
 // ---------------------------------------------------------------- screenshots
 
@@ -500,6 +550,32 @@ static lv_point_t icon_button(int nth, const char *what)
 
 // The middle of that button. Stops the run when the screen has no such button: the
 // screenshots would be of something else than their names say.
+// The clickable ancestor of a label, so a printer row can be tapped by the name it shows.
+static lv_obj_t *find_label_text(lv_obj_t *o, const char *text)
+{
+  if (lv_obj_check_type(o, &lv_label_class) && lv_obj_is_visible(o) &&
+      strcmp(lv_label_get_text(o), text) == 0)
+    return o;
+  for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++)
+    if (lv_obj_t *found = find_label_text(lv_obj_get_child(o, i), text)) return found;
+  return nullptr;
+}
+
+static lv_point_t label_target(const char *text)
+{
+  lv_obj_update_layout(lv_screen_active());
+  lv_obj_t *label = find_label_text(lv_screen_active(), text);
+  lv_obj_t *hit = label;
+  while (hit && !lv_obj_has_flag(hit, LV_OBJ_FLAG_CLICKABLE)) hit = lv_obj_get_parent(hit);
+  if (!hit) {
+    fprintf(stderr, "no row \"%s\" on the screen\n", text);
+    exit(1);
+  }
+  lv_area_t a;
+  lv_obj_get_coords(hit, &a);
+  return {(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2};
+}
+
 static lv_point_t button(const char *text)
 {
   lv_obj_update_layout(lv_screen_active());
@@ -860,6 +936,48 @@ static int run_shots(const std::string &dir)
   spin(2000);
   release();
   if (mockCommands != before + 1) { fprintf(stderr, "Command sent after status became stale\n"); return 1; }
+
+  // The printer list, with the six stand-in printers. A one-printer roster never reaches this
+  // screen, so the status shots above are unchanged.
+  cur = scenarios[0].make();
+  cur.seq = nextSeq();
+  ui_update(cur);
+  Roster printers;
+  printers.attempted = printers.known = true;
+  printers.seq = 1;
+  auto card = [&](int id, const char *name, const char *model, float progress, int minutes, PrinterPill pill) {
+    PrinterCard &c = printers.printers[printers.count++];
+    c.id = id;
+    snprintf(c.name, sizeof(c.name), "%s", name);
+    snprintf(c.model, sizeof(c.model), "%s", model);
+    c.progress = progress;
+    c.remainingMin = minutes;
+    c.pill = pill;
+    if (pill != PrinterPill::Offline) printers.connected++;
+    if (pill == PrinterPill::Printing) printers.printing++;
+    if (pill == PrinterPill::Error) printers.errors++;
+  };
+  card(1, "X1C", "Bambu Lab X1 Carbon", 42, 83, PrinterPill::Printing);
+  card(2, "P1S", "Bambu Lab P1S", 87, 12, PrinterPill::Printing);
+  card(3, "A1 Mini", "Bambu Lab A1 mini", 0, 0, PrinterPill::Idle);
+  card(4, "Ender 3", "Creality Ender-3 V2", 64, 0, PrinterPill::Paused);
+  card(5, "P1P", "Bambu Lab P1P", 0, 0, PrinterPill::Error);
+  card(6, "A1", "Bambu Lab A1", 0, 0, PrinterPill::Idle);
+  ui_set_roster(printers);
+  ui_update(cur);
+  lv_timer_handler();
+  lv_refr_now(disp);
+  if (!save(dir, "printers")) return 1;
+  tap(disp, button(LV_SYMBOL_DOWN));
+  if (!save(dir, "printers-page-2")) return 1;
+  tap(disp, button(LV_SYMBOL_UP));
+  tap(disp, label_target("X1C"));
+  if (cur.printerId != 1) {
+    fprintf(stderr, "tapping X1C managed printer %d\n", cur.printerId);
+    return 1;
+  }
+  if (!save(dir, "printers-opened")) return 1;
+
   if (!checks_write(dir + "/checks.txt")) return 1;
   printf("%d problems found by the checks, see %s/checks.txt\n", checks_problems(), dir.c_str());
   return 0;
@@ -1317,6 +1435,51 @@ static void update_title(lv_display_t *disp)
   lv_sdl_window_set_title(disp, title.c_str());
 }
 
+// A roster attempt. A failed first list is not shown: the screen would treat it as "no
+// printers" and never open the list when the next attempt works.
+static void live_read_roster(bool withStatus)
+{
+  bool first = !liveRoster.attempted;
+  bool ok = poll_roster(liveRoster, fetch, nullptr, withStatus);
+  if (ok || first) {
+    liveRoster.attempted = true;
+    liveRoster.seq++;
+  }
+  if (ok || !withStatus) liveNamesAt = millis();
+  if (ok) ui_set_roster(liveRoster);
+}
+
+static void live_poll()
+{
+  bool listed = false;
+  if (liveDiscover) {
+    live_read_roster(true);
+    if (!liveRoster.known && savedPrinterId <= 0) return; // ask again on the next poll
+    listed = liveRoster.known;
+    liveDiscover = false;
+    int count = liveRoster.known ? liveRoster.count : 0;
+    if (count > 1) {
+      liveFleet = true; // the screen opens the list once it sees this roster
+    } else {
+      liveFleet = false;
+      int id = count == 1 ? liveRoster.printers[0].id : savedPrinterId;
+      if (id > 0 && id != poller.printerId) reset_live_printer(id);
+      else if (id > 0) {
+        poller.printerId = id;
+        cur.printerId = id;
+      }
+      liveNamesAt = millis();
+    }
+  }
+
+  if (liveFleet) {
+    if (!listed) live_read_roster(true);
+  } else if (poller.printerId > 0) {
+    poll_once(poller, cur, fetch, nullptr);
+    if (millis() - liveNamesAt >= ROSTER_NAMES_MS) live_read_roster(false);
+  }
+}
+
 static int run_window()
 {
   lv_display_t *disp = lv_sdl_window_create(screenW, screenH);
@@ -1329,21 +1492,24 @@ static int run_window()
 
   uint32_t lastPoll = 0;
   for (;;) {
-    if (live) {
-      if (lastPoll == 0 || millis() - lastPoll >= 4000) {
-        poll_once(poller, cur, fetch, nullptr); // blocks the window for a moment; the panel polls in the background
-        lastPoll = millis() | 1;
-      }
-    } else {
+    if (!live) {
       if (pressed(SDL_SCANCODE_RIGHT)) load_scenario(scenario + 1);
       if (pressed(SDL_SCANCODE_LEFT)) load_scenario(scenario - 1);
     }
     if (pressed(SDL_SCANCODE_Q)) return 0;
 
+    // Input before the poll. A live poll blocks, and a tap that starts and ends during it
+    // would otherwise never reach the screen.
     bambuddy_tick();
-    ui_update(cur);
-    update_title(disp);
     lv_timer_handler();
+    ui_update(cur);
+    if (live && (lastPoll == 0 || livePollSoon || millis() - lastPoll >= 4000)) {
+      livePollSoon = false;
+      live_poll(); // blocks the window for a moment; the panel polls in the background
+      lastPoll = millis() | 1;
+      ui_update(cur); // the printer asked for has been read: leave "Opening"
+    }
+    update_title(disp);
     SDL_Delay(5);
   }
 }
@@ -1365,8 +1531,8 @@ int main(int argc, char **argv)
     }
   }
   if (live) {
-    if (env("BAMBUDDY_URL").empty() || env("BAMBUDDY_KEY").empty() || env("BAMBUDDY_PRINTER").empty()) {
-      fprintf(stderr, "--live needs BAMBUDDY_URL, BAMBUDDY_KEY and BAMBUDDY_PRINTER in the environment\n");
+    if (env("BAMBUDDY_URL").empty() || env("BAMBUDDY_KEY").empty()) {
+      fprintf(stderr, "--live needs BAMBUDDY_URL and BAMBUDDY_KEY in the environment\n");
       return 2;
     }
     char url[256];
@@ -1374,18 +1540,26 @@ int main(int argc, char **argv)
     snprintf(url, sizeof(url), "%s", env("BAMBUDDY_URL").c_str());
     normalize_url(url, sizeof(url));
     setenv("BAMBUDDY_URL", url, 1);
-    if (!safe_url(url) || !digits(env("BAMBUDDY_PRINTER"))) {
-      fprintf(stderr, "BAMBUDDY_URL must be an http:// address and BAMBUDDY_PRINTER a number\n");
+    if (!safe_url(url)) {
+      fprintf(stderr, "BAMBUDDY_URL must be an http:// address\n");
       return 2;
     }
     if (env("BAMBUDDY_KEY").find_first_of("\r\n") != std::string::npos) {
       fprintf(stderr, "can't pass the API key to curl\n");
       return 2;
     }
-    errno = 0;
-    long id = strtol(env("BAMBUDDY_PRINTER").c_str(), nullptr, 10);
-    if (errno || id <= 0 || id > INT_MAX) return 2;
-    poller.printerId = (int)id;
+    if (!env("BAMBUDDY_PRINTER").empty()) {
+      if (!digits(env("BAMBUDDY_PRINTER"))) {
+        fprintf(stderr, "BAMBUDDY_PRINTER must be a number\n");
+        return 2;
+      }
+      errno = 0;
+      long id = strtol(env("BAMBUDDY_PRINTER").c_str(), nullptr, 10);
+      if (errno || id <= 0 || id > INT_MAX) return 2;
+      savedPrinterId = (int)id;
+      poller.printerId = savedPrinterId;
+      cur.printerId = savedPrinterId; // outlined on the list before its status has arrived
+    }
   }
 
   if (!web.empty()) return run_web(web);

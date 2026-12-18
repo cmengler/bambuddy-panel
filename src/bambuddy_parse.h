@@ -6,6 +6,7 @@
 
 // The fields to keep from each response; everything else is skipped while reading.
 void status_filter(JsonDocument &filter);
+void card_filter(JsonDocument &filter); // the short status the printer list reads
 void queue_filter(JsonDocument &filter);
 void last_print_filter(JsonDocument &filter);
 void tasks_filter(JsonDocument &filter);
@@ -13,6 +14,9 @@ void settings_filter(JsonDocument &filter);
 void assignments_filter(JsonDocument &filter);
 
 void parse_status(JsonDocument &doc, Snapshot &s); // GET /printers/{id}/status
+// The same status, reduced to one list row. Keeps `card.id` and, when the body has no name,
+// the name already in `card` (the list request's).
+void parse_printer_card(JsonDocument &doc, PrinterCard &card);
 // GET /queue/?status=pending,skipped,printing&printer_id={id}
 void parse_queue(JsonDocument &doc, int printerId, Snapshot &s);
 void parse_tasks(JsonDocument &doc, Snapshot &s);  // GET /maintenance/printers/{id}

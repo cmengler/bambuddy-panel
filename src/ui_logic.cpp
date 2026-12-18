@@ -281,6 +281,22 @@ int progress_percent(const Snapshot &s)
   return p < 0 ? 0 : p > 100 ? 100 : p;
 }
 
+PrinterWindow printer_window(int total, int page)
+{
+  PrinterWindow w;
+  if (total < 0) total = 0;
+  w.pages = total > 0 ? (total + PRINTER_PAGE - 1) / PRINTER_PAGE : 1;
+  if (page < 0) page = 0;
+  if (page >= w.pages) page = w.pages - 1;
+  w.page = page;
+  w.first = page * PRINTER_PAGE;
+  int rest = total - w.first;
+  w.count = rest > PRINTER_PAGE ? PRINTER_PAGE : rest < 0 ? 0 : rest;
+  w.up = page > 0;
+  w.down = page + 1 < w.pages;
+  return w;
+}
+
 void format_left(char *out, size_t size, const Snapshot &s)
 {
   char dur[16];

@@ -137,6 +137,14 @@ void panel_restart(bool intoSettings)
   ESP.restart();
 }
 
+void panel_select_printer(int printerId)
+{
+  settings_set_printer(printerId);
+  bambuddy_select(printerId);
+}
+
+void panel_show_printers() { bambuddy_watch_fleet(); }
+
 static void start_ota()
 {
 #ifdef OTA_PASSWORD
@@ -200,10 +208,13 @@ void setup()
 void loop()
 {
   static Snapshot snap;
+  static Roster roster;
   static uint32_t last = 0;
   if (millis() - last >= 100) {
     last = millis();
     bambuddy_snapshot(snap);
+    bambuddy_roster(roster);
+    ui_set_roster(roster);
     ui_update(snap);
   }
   display_loop();
