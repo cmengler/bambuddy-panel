@@ -4,6 +4,7 @@
 #include "ui.h"
 #include "bambuddy_api.h"
 #include "display.h"
+#include "fonts.h"
 #include "icons.h"
 #include "ui_internal.h"
 #include "ui_logic.h"
@@ -19,7 +20,13 @@ static const int HEADER_H = 40, BUTTON_H = 56, QUEUE_ROWS = 1 + MAX_MORE;
 
 static lv_obj_t *mainBox, *msgBox, *calBox;
 // status screen
-static lv_obj_t *lblName, *lblChip, *body, *jobRow, *lblJob, *lblBy, *bar, *progRow, *lblPct, *lblLeft, *lblLayers;
+static lv_obj_t *header, *nameCol, *lblName, *lblModel, *lblChip, *body;
+static lv_obj_t *jobRow, *lblJob, *lblBy, *bar, *progRow, *lblPct, *lblLeft, *lblLayers;
+// Wide printing (screens wider than 320x240): a progress card and a row of temperature tiles.
+static lv_obj_t *printStack, *cardsRow, *progressCard, *wideBar, *wideFoot, *topRow, *pctRow;
+static lv_obj_t *lblStatus, *lblWideJob, *lblPctNum, *lblPctSign, *lblWideLeft, *lblWideLayers;
+static lv_obj_t *tempRow, *tempCard[3], *lblTempName[3], *lblTempVal[3];
+static bool printChrome = false;
 static lv_obj_t *lblHeadline, *lblSub, *lblWhy, *errBox, *lblErr, *lblErrCount, *queueBox, *lblTemps, *lblNext;
 static lv_obj_t *queueRow[QUEUE_ROWS], *lblQueueName[QUEUE_ROWS], *lblQueueTime[QUEUE_ROWS];
 static lv_obj_t *btnRow, *verdictRow;
@@ -506,19 +513,132 @@ static void message_fire(UiButton &b)
   else msgPressed = b.tag;
 }
 
+static void paint_print_card(lv_obj_t *o, int radius)
+{
+  lv_obj_set_style_bg_color(o, lv_color_hex(C_PRINT_CARD), 0);
+  lv_obj_set_style_bg_opa(o, LV_OPA_COVER, 0);
+  lv_obj_set_style_radius(o, print_px(radius), 0);
+  lv_obj_set_style_border_width(o, print_px(2), 0);
+  lv_obj_set_style_border_color(o, lv_color_hex(C_PRINT_LINE), 0);
+}
+
+static void build_wide_printing(lv_obj_t *parent)
+{
+  printStack = ui_plain(parent);
+  lv_obj_set_width(printStack, lv_pct(100));
+  lv_obj_set_flex_grow(printStack, 1);
+  lv_obj_set_flex_flow(printStack, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_style_pad_row(printStack, print_px(6), 0);
+  show(printStack, false);
+
+  cardsRow = ui_plain(printStack);
+  lv_obj_set_width(cardsRow, lv_pct(100));
+  lv_obj_set_flex_grow(cardsRow, 1);
+  lv_obj_set_flex_flow(cardsRow, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(cardsRow, print_px(6), 0);
+
+  progressCard = ui_plain(cardsRow);
+  lv_obj_set_flex_grow(progressCard, 1);
+  lv_obj_set_style_min_width(progressCard, 0, 0);
+  lv_obj_set_height(progressCard, lv_pct(100));
+  lv_obj_set_flex_flow(progressCard, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(progressCard, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_set_style_pad_hor(progressCard, print_px(12), 0);
+  lv_obj_set_style_pad_ver(progressCard, print_px(10), 0);
+  paint_print_card(progressCard, 12);
+
+  topRow = ui_plain(progressCard);
+  lv_obj_set_width(topRow, lv_pct(100));
+  lv_obj_set_height(topRow, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(topRow, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(topRow, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+  lblStatus = ui_label(topRow, sora_font(700, 22), C_PRINT_BLUE, 0, 0, 0);
+  lv_obj_set_width(lblStatus, LV_SIZE_CONTENT);
+  pctRow = ui_plain(topRow);
+  lv_obj_set_size(pctRow, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(pctRow, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(pctRow, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+  lblPctNum = ui_label(pctRow, sora_font(700, 22), C_TEXT, 0, 0, 0);
+  lv_obj_set_width(lblPctNum, LV_SIZE_CONTENT);
+  lv_label_set_long_mode(lblPctNum, LV_LABEL_LONG_CLIP);
+  lblPctSign = ui_label(pctRow, sora_font(600, 11), C_PRINT_DIM, 0, 0, 0);
+  lv_obj_set_width(lblPctSign, LV_SIZE_CONTENT);
+  lv_label_set_text(lblPctSign, "%");
+  // Flex lines up the label boxes; the glyphs sit on different baselines inside those boxes.
+  lv_obj_set_style_translate_y(lblPctSign,
+                               sora_font(600, 11)->base_line - sora_font(700, 22)->base_line, 0);
+
+  lblWideJob = ui_label(progressCard, sora_font(400, 11), C_PRINT_DIM, 0, 0, 0);
+  lv_obj_set_width(lblWideJob, lv_pct(100));
+
+  wideBar = lv_bar_create(progressCard);
+  lv_obj_set_width(wideBar, lv_pct(100));
+  lv_obj_set_height(wideBar, print_px(7));
+  lv_bar_set_range(wideBar, 0, 100);
+  lv_obj_set_style_bg_color(wideBar, lv_color_hex(C_PRINT_TRACK), LV_PART_MAIN);
+  lv_obj_set_style_bg_color(wideBar, lv_color_hex(C_PRINT_BLUE), LV_PART_INDICATOR);
+  lv_obj_set_style_radius(wideBar, print_px(4), LV_PART_MAIN);
+  lv_obj_set_style_radius(wideBar, print_px(4), LV_PART_INDICATOR);
+  lv_obj_remove_flag(wideBar, LV_OBJ_FLAG_CLICKABLE);
+
+  wideFoot = ui_plain(progressCard);
+  lv_obj_set_width(wideFoot, lv_pct(100));
+  lv_obj_set_height(wideFoot, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(wideFoot, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(wideFoot, LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_END);
+  lblWideLeft = ui_label(wideFoot, sora_font(600, 14), C_TEXT, 0, 0, 0);
+  lv_obj_set_width(lblWideLeft, LV_SIZE_CONTENT);
+  lv_label_set_long_mode(lblWideLeft, LV_LABEL_LONG_CLIP);
+  lblWideLayers = ui_label(wideFoot, sora_font(400, 11), C_PRINT_DIM, 0, 0, 0);
+  lv_obj_set_width(lblWideLayers, LV_SIZE_CONTENT);
+  lv_obj_set_style_text_align(lblWideLayers, LV_TEXT_ALIGN_RIGHT, 0);
+
+  tempRow = ui_plain(printStack);
+  lv_obj_set_width(tempRow, lv_pct(100));
+  lv_obj_set_height(tempRow, print_px(36));
+  lv_obj_set_flex_flow(tempRow, LV_FLEX_FLOW_ROW);
+  lv_obj_set_style_pad_column(tempRow, print_px(6), 0);
+  const char *names[3] = {"Nozzle", "Bed", "Chamber"};
+  for (int i = 0; i < 3; i++) {
+    tempCard[i] = ui_plain(tempRow);
+    lv_obj_set_flex_grow(tempCard[i], 1);
+    lv_obj_set_height(tempCard[i], lv_pct(100));
+    lv_obj_set_flex_flow(tempCard[i], LV_FLEX_FLOW_ROW);
+    lv_obj_set_flex_align(tempCard[i], LV_FLEX_ALIGN_SPACE_BETWEEN, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+    lv_obj_set_style_pad_hor(tempCard[i], print_px(10), 0);
+    paint_print_card(tempCard[i], 10);
+    lblTempName[i] = ui_label(tempCard[i], sora_font(400, 11), C_PRINT_DIM, 0, 0, 0);
+    lv_obj_set_width(lblTempName[i], LV_SIZE_CONTENT);
+    lv_label_set_text(lblTempName[i], names[i]);
+    lblTempVal[i] = ui_label(tempCard[i], sora_font(700, 14), C_TEXT, 0, 0, 0);
+    lv_obj_set_width(lblTempVal[i], LV_SIZE_CONTENT);
+    lv_label_set_long_mode(lblTempVal[i], LV_LABEL_LONG_CLIP);
+  }
+  lv_obj_move_to_index(printStack, 0);
+}
+
 static void build_status(lv_obj_t *scr)
 {
   const int W = ui.uw, H = ui.uh;
   mainBox = ui_box(scr);
 
   // Header: the printer's name takes what the wrench (ui_tasks.cpp) and the chip leave.
-  lv_obj_t *header = row_of(mainBox, HEADER_GAP);
+  // The wide printing layout adds the model under the name and hides the chip.
+  header = row_of(mainBox, HEADER_GAP);
   lv_obj_set_size(header, ui.w, px(HEADER_H));
   lv_obj_set_style_pad_hor(header, px(10), 0);
   lv_obj_set_flex_align(header, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
   printers_create(header); // the back arrow; hidden until more than one printer is known
-  lblName = ui_label(header, ui.medium, C_TEXT, 0, 0, 0);
-  lv_obj_set_flex_grow(lblName, 1);
+  nameCol = ui_plain(header);
+  lv_obj_set_height(nameCol, LV_SIZE_CONTENT);
+  lv_obj_set_flex_grow(nameCol, 1);
+  lv_obj_set_style_min_width(nameCol, 0, 0);
+  lv_obj_set_flex_flow(nameCol, LV_FLEX_FLOW_COLUMN);
+  lblName = ui_label(nameCol, ui.medium, C_TEXT, 0, 0, 0);
+  lv_obj_set_width(lblName, lv_pct(100));
+  lblModel = ui_label(nameCol, ui.small, C_DIM, 0, 0, 0);
+  lv_obj_set_width(lblModel, lv_pct(100));
+  show(lblModel, false);
   filament_create(header);
   tasks_create(scr, header);
   lblChip = lv_label_create(header);
@@ -582,6 +702,7 @@ static void build_status(lv_obj_t *scr)
   lv_label_set_text(warn, LV_SYMBOL_WARNING);
   lblErr = ui_label(errBox, ui.small, C_BAD_TEXT, 0, 0, 0);
   lv_obj_set_flex_grow(lblErr, 1);
+  lv_obj_set_style_min_width(lblErr, 0, 0); // the wide printing column is narrow: the words give way
   lblErrCount = ui_label(errBox, ui.small, C_DIM, 0, 0, 0);
   lv_obj_set_width(lblErrCount, LV_SIZE_CONTENT);
   lv_label_set_long_mode(lblErrCount, LV_LABEL_LONG_CLIP);
@@ -605,6 +726,8 @@ static void build_status(lv_obj_t *scr)
   lblTemps = ui_label(body, ui.small, C_DIM, 0, 0, 0);
   lblNext = ui_label(body, ui.small, C_DIM, 0, 0, 0);
   for (lv_obj_t *l : {lblTemps, lblNext}) lv_obj_set_width(l, lv_pct(100));
+  // The wide printing cards are made when that layout is shown, and removed again when it is
+  // not: the filament and maintenance screens need the memory, and both stay up with this one.
 
   // The buttons, along the bottom edge, in the same place in every view.
   btnRow = button_row(mainBox, 8, H - BUTTON_H - 6, W - 16, BUTTON_H);
@@ -886,7 +1009,7 @@ static void draw_headline(const Face &f)
   ui_set_text(lblHeadline, f.headline, lines);
 }
 
-static void draw_error(const Snapshot &s, bool large)
+static void draw_error(const Snapshot &s, bool large, int lines = 0)
 {
   int kept = s.errorCount < MAX_ERRORS ? s.errorCount : MAX_ERRORS;
   if (errorShown >= kept) errorShown = 0;
@@ -899,7 +1022,7 @@ static void draw_error(const Snapshot &s, bool large)
   if (s.errorCount > 1) lv_obj_add_flag(errBox, LV_OBJ_FLAG_CLICKABLE);
   else lv_obj_remove_flag(errBox, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_update_layout(errBox);
-  ui_set_text(lblErr, s.errors[errorShown], large ? 4 : 2);
+  ui_set_text(lblErr, s.errors[errorShown], lines > 0 ? lines : large ? 4 : 2);
 }
 
 // Up to `rows` queued jobs, starting with the next one or with the one after it.
@@ -926,11 +1049,186 @@ static void draw_queue(const Snapshot &s, bool fromNext, int rows)
   show(queueBox, shown > 0);
 }
 
+static int rounded_deg(float f) { return (int)(f < 0 ? f - 0.5f : f + 0.5f); }
+
+static const char *model_of(const Snapshot &s)
+{
+  if (!latestRoster.known) return "";
+  for (int i = 0; i < latestRoster.count; i++)
+    if (latestRoster.printers[i].id == s.printerId) return latestRoster.printers[i].model;
+  return "";
+}
+
+// The warning box lives in the body column. The wide printing layout borrows it beside the
+// card, and puts it back.
+static void park_error()
+{
+  if (lv_obj_get_parent(errBox) == body) return;
+  lv_obj_set_parent(errBox, body);
+  lv_obj_move_to_index(errBox, lv_obj_get_index(queueBox));
+  lv_obj_set_flex_grow(errBox, 0);
+  lv_obj_set_width(errBox, lv_pct(100));
+  lv_obj_set_height(errBox, LV_SIZE_CONTENT);
+}
+
+static void apply_print_chrome(bool on)
+{
+  if (printChrome == on) return;
+  printChrome = on;
+  printers_print_chrome(on);
+  filament_print_chrome(on);
+  tasks_print_chrome(on);
+  if (on) {
+    lv_obj_set_style_bg_color(mainBox, lv_color_hex(C_PRINT_BG), 0);
+    lv_obj_set_style_pad_hor(header, print_px(8), 0);
+    lv_obj_set_style_pad_column(header, print_px(8), 0);
+    lv_obj_set_style_text_font(lblName, sora_font(700, 17), 0);
+    lv_obj_set_style_text_font(lblModel, sora_font(400, 11), 0);
+    lv_obj_set_style_text_color(lblModel, lv_color_hex(C_PRINT_DIM), 0);
+  } else {
+    lv_obj_set_style_bg_color(mainBox, lv_color_hex(C_BG), 0);
+    lv_obj_set_style_pad_hor(header, px(10), 0);
+    lv_obj_set_style_pad_column(header, px(HEADER_GAP), 0);
+    lv_obj_set_style_text_font(lblName, ui.medium, 0);
+    lv_obj_set_style_text_font(lblModel, ui.small, 0);
+    lv_obj_set_style_text_color(lblModel, lv_color_hex(C_DIM), 0);
+    lv_obj_set_style_bg_color(lv_screen_active(), lv_color_hex(C_BG), 0);
+  }
+}
+
+static lv_obj_t *btnSym[MAX_ACTIONS];
+
+static void style_print_buttons()
+{
+  for (int i = 0; i < actionCount; i++) {
+    UiButton &b = btn[i];
+    const Action &a = actions[i];
+    bool under_way = ui_pending(a.cmd, a.arg);
+    lv_obj_set_style_radius(b.btn, print_px(10), 0);
+    if (b.fill) lv_obj_set_style_radius(b.fill, print_px(10), 0);
+    // Sora has no pause/play/stop glyphs, so the symbol stays in Montserrat beside the words.
+    if (!btnSym[i]) {
+      btnSym[i] = lv_label_create(b.btn);
+      lv_obj_set_style_text_font(btnSym[i], ui.medium, 0);
+    }
+    const char *symbol = under_way ? ""
+                         : a.icon == Icon::Pause ? LV_SYMBOL_PAUSE
+                         : a.icon == Icon::Play  ? LV_SYMBOL_PLAY
+                         : a.icon == Icon::Stop  ? LV_SYMBOL_STOP
+                                                 : "";
+    lv_label_set_text(btnSym[i], symbol);
+    lv_label_set_text(b.label, under_way ? a.pending : a.text);
+    lv_obj_set_style_text_font(btnSym[i], ui.small, 0);
+    if (b.kind == Kind::Stop) {
+      lv_obj_set_style_bg_opa(b.btn, LV_OPA_TRANSP, 0);
+      lv_obj_set_style_border_width(b.btn, print_px(2), 0);
+      lv_obj_set_style_border_color(b.btn, lv_color_hex(b.enabled ? C_PRINT_STOP : C_GREY), 0);
+      lv_obj_set_style_text_color(b.label, lv_color_hex(b.enabled ? C_PRINT_STOP_TEXT : C_DIM), 0);
+      lv_obj_set_style_text_color(btnSym[i], lv_color_hex(b.enabled ? C_PRINT_STOP_TEXT : C_DIM), 0);
+      lv_obj_set_style_text_font(b.label, sora_font(600, 15), 0);
+    } else {
+      lv_obj_set_style_bg_opa(b.btn, LV_OPA_COVER, 0);
+      lv_obj_set_style_bg_color(b.btn, lv_color_hex(b.enabled ? C_PRINT_PAUSE : C_GREY), 0);
+      lv_obj_set_style_border_width(b.btn, print_px(2), 0);
+      lv_obj_set_style_border_color(b.btn, lv_color_hex(b.enabled ? C_PRINT_PAUSE : C_GREY), 0);
+      lv_obj_set_style_text_color(b.label, lv_color_hex(C_TEXT), 0);
+      lv_obj_set_style_text_color(btnSym[i], lv_color_hex(C_TEXT), 0);
+      lv_obj_set_style_text_font(b.label, sora_font(600, 17), 0);
+    }
+    lv_obj_update_layout(b.btn);
+    int gap = print_px(8);
+    int total = lv_obj_get_width(btnSym[i]) + (*symbol ? gap : 0) + lv_obj_get_width(b.label);
+    int x = (lv_obj_get_width(b.btn) - total) / 2;
+    lv_obj_align(btnSym[i], LV_ALIGN_LEFT_MID, x, 0);
+    lv_obj_align(b.label, LV_ALIGN_LEFT_MID, x + lv_obj_get_width(btnSym[i]) + (*symbol ? gap : 0), 0);
+    show(btnSym[i], *symbol != 0);
+  }
+}
+
+// Taken away whenever this layout is not on screen. Kept only while it is shown: the filament
+// and maintenance screens are built on top of the status screen and need the memory back.
+static void drop_wide_printing()
+{
+  if (!printStack) return;
+  park_error();
+  lv_obj_delete(printStack);
+  printStack = cardsRow = progressCard = wideBar = wideFoot = topRow = pctRow = nullptr;
+  lblStatus = lblWideJob = lblPctNum = lblPctSign = lblWideLeft = lblWideLayers = tempRow = nullptr;
+  for (int i = 0; i < 3; i++) tempCard[i] = lblTempName[i] = lblTempVal[i] = nullptr;
+}
+
+// Running or paused print on a screen wider than 320x240: progress card and temperature tiles.
+static void draw_wide_print(const Snapshot &s, bool paused, bool error)
+{
+  char buf[160];
+  if (!printStack) build_wide_printing(body);
+  show(printStack, true);
+  show(jobRow, false);
+  show(bar, false);
+  show(progRow, false);
+  show(lblHeadline, false);
+  show(lblSub, false);
+  show(lblWhy, false);
+  show(queueBox, false);
+  show(lblTemps, false);
+  show(lblNext, false);
+
+  uint32_t tone = paused ? C_PRINT_AMBER : C_PRINT_BLUE;
+  lv_label_set_text(lblStatus, paused ? "Paused" : "Printing");
+  lv_obj_set_style_text_color(lblStatus, lv_color_hex(tone), 0);
+  lv_obj_set_style_text_font(lblStatus, sora_font(700, 22), 0);
+  lv_obj_set_height(lblStatus, line_height(sora_font(700, 22)));
+
+  show(lblWideJob, s.job[0] != 0);
+  if (s.job[0]) ui_set_text(lblWideJob, s.job);
+  snprintf(buf, sizeof(buf), "%d", progress_percent(s));
+  // The chip is hidden here; a missed answer greys the percent instead.
+  lv_obj_set_style_text_color(lblPctNum, lv_color_hex(s.httpCode == 200 ? C_TEXT : C_GREY), 0);
+  lv_label_set_text(lblPctNum, buf);
+  lv_obj_set_style_text_font(lblPctNum, sora_font(700, 22), 0);
+  lv_obj_set_style_text_font(lblPctSign, sora_font(600, 11), 0);
+  lv_obj_set_height(lblPctNum, line_height(sora_font(700, 22)));
+  lv_obj_set_height(lblPctSign, line_height(sora_font(600, 11)));
+  lv_obj_set_style_translate_y(lblPctSign,
+                               sora_font(600, 11)->base_line - sora_font(700, 22)->base_line, 0);
+  lv_obj_set_style_bg_color(wideBar, lv_color_hex(tone), LV_PART_INDICATOR);
+  lv_bar_set_value(wideBar, progress_percent(s), LV_ANIM_OFF);
+
+  format_left(buf, sizeof(buf), s);
+  lv_label_set_text(lblWideLeft, buf);
+  lv_obj_set_height(lblWideLeft, line_height(sora_font(600, 14)));
+
+  const float vals[3] = {s.nozzle, s.bed, s.chamber};
+  for (int i = 0; i < 3; i++) {
+    snprintf(buf, sizeof(buf), "%d\xC2\xB0", rounded_deg(vals[i]));
+    lv_label_set_text(lblTempVal[i], buf);
+  }
+
+  buf[0] = 0;
+  if (s.totalLayers > 0) snprintf(buf, sizeof(buf), "Layer %d/%d", s.layer, s.totalLayers);
+  lv_label_set_text(lblWideLayers, buf);
+  show(lblWideLayers, buf[0] != 0);
+
+  if (error) {
+    lv_obj_set_parent(errBox, cardsRow);
+    lv_obj_set_flex_grow(errBox, 0);
+    lv_obj_set_width(errBox, print_px(168));
+    lv_obj_set_height(errBox, lv_pct(100));
+    show(errBox, true);
+    draw_error(s, false, 4);
+  } else {
+    park_error();
+    show(errBox, false);
+  }
+}
+
 static void draw(const Snapshot &s)
 {
   char buf[160];
 
   if (view == View::Offline || view == View::CheckSettings) {
+    drop_wide_printing();
+    apply_print_chrome(false);
     hide_notice();
     show_problem(s);
     return;
@@ -938,6 +1236,8 @@ static void draw(const Snapshot &s)
   drop_message();
   drop_calibration();
   if (tasks_showing()) {
+    drop_wide_printing();
+    apply_print_chrome(false);
     filament_close();
     show(mainBox, false);
     tasks_draw(s);
@@ -945,14 +1245,14 @@ static void draw(const Snapshot &s)
   }
   tasks_close();
   if (filament_showing()) {
+    drop_wide_printing();
+    apply_print_chrome(false);
     show(mainBox, false);
     filament_draw(s);
     return;
   }
   filament_close();
   show(mainBox, true);
-  tasks_draw_badge(s);
-  filament_draw_badge(s);
 
   Face f;
   pick_face(view, s, f);
@@ -961,22 +1261,67 @@ static void draw(const Snapshot &s)
   const bool paused = view == View::Paused;
   const bool asking = view == View::Verdict;
   const bool error = s.errorCount > 0 && (running || prep || paused || view == View::Error);
+  // The card printing layout needs the spare width. 320x240 has none.
+  const bool wide = (running || paused) && ui.uw > 320;
+
+  apply_print_chrome(wide);
+  tasks_draw_badge(s);
+  filament_draw_badge(s);
 
   actionCount = pick_actions(view, s, actions);
+  int headerH = wide ? print_px(40) : px(HEADER_H);
+  int pad = wide ? print_px(8) : px(10);
+  lv_obj_set_size(header, ui.w, headerH);
+  lv_obj_set_y(header, wide ? print_px(8) : 0);
+  lv_obj_set_pos(body, pad, wide ? print_px(8) + headerH + print_px(6) : headerH);
+  lv_obj_set_width(body, ui.w - 2 * pad);
+  lv_obj_set_style_pad_row(body, wide ? print_px(6) : px(6), 0);
   // The body ends above whatever is along the bottom, or runs to the edge when nothing is.
-  lv_obj_set_height(body, px(ui.uh - HEADER_H - (asking ? 116 : actionCount ? BUTTON_H + 12 : 6)));
+  if (wide) {
+    int buttons = print_px(48);
+    lv_obj_set_height(body, ui.h - (print_px(8) + headerH + print_px(6)) - print_px(6) - buttons - print_px(8));
+    lv_obj_set_pos(btnRow, pad, ui.h - print_px(8) - buttons);
+    lv_obj_set_size(btnRow, ui.w - 2 * pad, buttons);
+    lv_obj_set_style_pad_column(btnRow, print_px(8), 0);
+  } else {
+    lv_obj_set_height(body, px(ui.uh - HEADER_H - (asking ? 116 : actionCount ? BUTTON_H + 12 : 6)));
+    lv_obj_set_pos(btnRow, px(8), px(ui.uh - BUTTON_H - 6));
+    lv_obj_set_size(btnRow, px(ui.uw - 16), px(BUTTON_H));
+    lv_obj_set_style_pad_column(btnRow, px(8), 0);
+  }
 
   // The chip names the state and nothing else. One missed answer greys it: what is on screen
-  // may be a few seconds old.
+  // may be a few seconds old. The wide printing layout hides it and greys the percent instead.
   bool stale = s.httpCode != 200;
+  show(lblChip, !wide);
   lv_label_set_text(lblChip, f.chip);
   lv_obj_set_style_bg_color(lblChip, lv_color_hex(stale ? C_GREY : fill_of(f.chipTone)), 0);
-  lv_obj_update_layout(lblChip);
+  const char *model = wide ? model_of(s) : "";
+  show(lblModel, model[0] != 0);
+  if (model[0]) ui_set_text(lblModel, model);
   // A long name gets smaller type before it gets cut.
   lv_obj_update_layout(lblName);
-  const lv_font_t *nameFont = ui_fit_font(s.name, lv_obj_get_width(lblName), 1, ui.medium);
-  lv_obj_set_style_text_font(lblName, nameFont, 0);
-  ui_set_text(lblName, s.name);
+  if (wide) {
+    lv_obj_set_style_text_font(lblName, sora_font(700, 17), 0);
+    ui_set_text(lblName, s.name);
+  } else {
+    const lv_font_t *nameFont = ui_fit_font(s.name, lv_obj_get_width(lblName), 1, ui.medium);
+    lv_obj_set_style_text_font(lblName, nameFont, 0);
+    ui_set_text(lblName, s.name);
+  }
+
+  if (wide) {
+    draw_wide_print(s, paused, error);
+    show(btnRow, actionCount > 0);
+    show(verdictRow, false);
+    draw_buttons();
+    style_print_buttons();
+    return;
+  }
+  for (lv_obj_t *sym : btnSym) if (sym) show(sym, false);
+  drop_wide_printing();
+  show(lblModel, false);
+  park_error();
 
   bool job = running || prep || paused || asking || view == View::PlateClear || view == View::Error;
   show(jobRow, job && s.job[0]);

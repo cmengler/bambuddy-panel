@@ -6,6 +6,11 @@
 
 // Colours, by role (docs/ux-design.md). Every fill keeps C_TEXT at a contrast of 4.5:1 or more.
 static const uint32_t C_BG = 0x101418, C_TEXT = 0xECEFF1, C_DIM = 0x90A4AE;
+// The wide printing screen, from its 480x272 mockup.
+static const uint32_t C_PRINT_BG = 0x0B0F14, C_PRINT_CARD = 0x121820, C_PRINT_LINE = 0x1C2430;
+static const uint32_t C_PRINT_DIM = 0x8B98A9, C_PRINT_BLUE = 0x2F8CFF, C_PRINT_AMBER = 0xE08A1E;
+static const uint32_t C_PRINT_PAUSE = 0x1E5FC0, C_PRINT_TRACK = 0x243040, C_PRINT_WRENCH = 0x8A4B05;
+static const uint32_t C_PRINT_STOP = 0xB3261E, C_PRINT_STOP_TEXT = 0xFF9A92;
 static const uint32_t C_BLUE = 0x1A62C2, C_AMBER = 0x9C5700, C_GREEN = 0x2A722E, C_RED = 0xC62828, C_GREY = 0x455A64;
 static const uint32_t C_OK_TEXT = 0x81C784, C_BAD_TEXT = 0xFF8A80, C_WARN_TEXT = 0xFFB74D;
 static const uint32_t C_CHIP = 0x263238, C_ROW = 0x1B2228, C_LIT = 0xF2C037, C_BAR = 0x2196F3;
@@ -30,13 +35,14 @@ struct UiMetrics {
   int w, h;   // the screen in pixels
   int uw, uh; // the screen in units: 320 x 240 or more
   int scale;  // pixels per unit, times 256
-  // Text of 14, 20 and 28 units: the nearest size that is built in (see [lvgl] in platformio.ini).
-  const lv_font_t *small, *medium, *large;
+  // Text of 12, 14, 20 and 28 units: the nearest size that is built in (see [lvgl] in platformio.ini).
+  const lv_font_t *tiny, *small, *medium, *large;
 };
 extern UiMetrics ui;
 
 void ui_layout_begin(int w, int h); // once, before anything is drawn
 int px(int units);
+int print_px(int mockPx); // 480x272 mockup pixels, scaled by this screen's height
 
 // ---- building blocks (ui.cpp). Positions and sizes are in units.
 lv_obj_t *ui_box(lv_obj_t *parent); // fills the screen
@@ -99,6 +105,7 @@ void filament_drop();  // the same, at once: safe from ui_update, not from one o
 bool filament_tick();  // call often; true when the screen should be drawn again
 void filament_draw(const Snapshot &s);
 void filament_draw_badge(const Snapshot &s);
+void filament_print_chrome(bool on); // the wide printing header: 40px outlined spool
 
 // Drops a command the screen was waiting on, because the printer it belonged to is no longer
 // the one on screen.
@@ -108,6 +115,7 @@ void ui_cancel_pending();
 void printers_create(lv_obj_t *header); // the back arrow in the status header
 void printers_note(int printerId);      // the printer on screen, outlined when the list returns
 void printers_set_back(bool on);        // the status header's arrow, when there is a list to return to
+void printers_print_chrome(bool on);    // the wide printing header: 44x40 outlined back
 void printers_set(const Roster &r);
 void printers_open();
 void printers_close();
@@ -124,3 +132,4 @@ void tasks_drop();  // the same, at once: safe from ui_update, not from one of i
 bool tasks_idle_timeout(); // closes the screen after a while untouched; true when it did
 void tasks_draw(const Snapshot &s);
 void tasks_draw_badge(const Snapshot &s);
+void tasks_print_chrome(bool on); // the wide printing header: 40px amber wrench and count

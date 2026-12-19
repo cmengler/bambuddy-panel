@@ -34,6 +34,7 @@
 #include "bambuddy_parse.h"
 #include "checks.h"
 #include "display.h"
+#include "icons.h"
 #include "fw_check.h"
 #include "messages.h"
 #include "poller.h"
@@ -545,8 +546,37 @@ static lv_point_t icon_button(int nth, const char *what)
   lv_obj_get_coords(b, &a);
   return {(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2};
 }
-#define SPOOL icon_button(0, "spool button")
-#define WRENCH icon_button(1, "wrench")
+
+// The spool and the wrench, by their pictures. Counting icon buttons would tap the wrong one.
+static lv_obj_t *find_icon_src(lv_obj_t *o, const lv_image_dsc_t *a, const lv_image_dsc_t *b)
+{
+  if (lv_obj_check_type(o, &lv_image_class) && lv_obj_is_visible(o)) {
+    const void *src = lv_image_get_src(o);
+    if (src == a || src == b) {
+      for (lv_obj_t *p = o; p; p = lv_obj_get_parent(p))
+        if (lv_obj_check_type(p, &lv_button_class)) return p;
+      return o;
+    }
+  }
+  for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++)
+    if (lv_obj_t *found = find_icon_src(lv_obj_get_child(o, i), a, b)) return found;
+  return nullptr;
+}
+
+static lv_point_t icon_src(const lv_image_dsc_t *a, const lv_image_dsc_t *b, const char *what)
+{
+  lv_obj_update_layout(lv_screen_active());
+  lv_obj_t *o = find_icon_src(lv_screen_active(), a, b);
+  if (!o) {
+    fprintf(stderr, "no %s on the screen\n", what);
+    exit(1);
+  }
+  lv_area_t area;
+  lv_obj_get_coords(o, &area);
+  return {(area.x1 + area.x2) / 2, (area.y1 + area.y2) / 2};
+}
+#define SPOOL icon_src(&icon_spool, &icon_spool_x133, "spool")
+#define WRENCH icon_src(&icon_wrench, &icon_wrench_x133, "wrench")
 
 // The middle of that button. Stops the run when the screen has no such button: the
 // screenshots would be of something else than their names say.
@@ -637,6 +667,16 @@ static int run_shots(const std::string &dir)
   });
 
   ui_begin();
+  // The model under the name on the wide printing layout. Not an "attempted" list, so the
+  // printer list still opens later when the six-printer roster arrives.
+  Roster one;
+  one.known = true;
+  one.seq = 1;
+  one.count = one.connected = one.printing = 1;
+  one.printers[0].id = 1;
+  snprintf(one.printers[0].name, sizeof(one.printers[0].name), "X1C");
+  snprintf(one.printers[0].model, sizeof(one.printers[0].model), "Bambu Lab X1 Carbon");
+  ui_set_roster(one);
   for (int i = 0; i < scenarioCount; i++) {
     cur = scenarios[i].make();
     cur.seq = i + 1;

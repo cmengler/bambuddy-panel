@@ -11,6 +11,12 @@ int px(int units)
   return v >= 0 ? (v + 128) / 256 : -((-v + 128) / 256);
 }
 
+int print_px(int mockPx)
+{
+  int v = mockPx * ui.h;
+  return v >= 0 ? (v + 136) / 272 : -((-v + 136) / 272);
+}
+
 // The Montserrat sizes built into this firmware (LV_FONT_MONTSERRAT_nn in the build flags),
 // smallest first.
 static const struct {
@@ -96,6 +102,7 @@ void ui_layout_begin(int w, int h)
   ui.scale = sx < sy ? sx : sy;
   ui.uw = w * 256 / ui.scale;
   ui.uh = h * 256 / ui.scale;
+  ui.tiny = font_for(12);
   ui.small = font_for(14);
   ui.medium = font_for(20);
   ui.large = font_for(28);

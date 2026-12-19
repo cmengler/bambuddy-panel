@@ -105,12 +105,12 @@ size needs no layout work, as long as it is landscape.
 
 | Screen | Pixels per unit | Text sizes to build in |
 |---|---|---|
-| 320x240 | 1 | 14, 20, 28 (always there) |
+| 320x240 | 1 | 12, 14, 20, 28 (always there) |
 | 480x272 | 1.13 | 16, 22, 32 |
 | 480x320 | 1.33 | 18, 26, 36 |
 | 800x480 | 2 | 28, 40, 48 |
 
-The UI wants text of 14, 20 and 28 units and takes the biggest built-in Montserrat size that
+The UI wants text of 12, 14, 20 and 28 units and takes the biggest built-in Montserrat size that
 is not larger. Sizes that are not built in are not an error: the text is just smaller than it
 could be. Add them in the board's `build_flags`, e.g. `-DLV_FONT_MONTSERRAT_18=1`. Each size
 costs flash, the big ones most.

@@ -21,7 +21,7 @@ static const int MAX_MATERIALS = 2 * GRID - 1; // with "All types", two pages at
 
 enum class Mode { Slots, Pick, Material };
 
-static lv_obj_t *box, *lblTitle, *lblPage, *lblNote;
+static lv_obj_t *box, *lblTitle, *lblPage, *lblNote, *spoolImg;
 // The rows, or the materials' buttons: only one of them is made at a time, for memory.
 static lv_obj_t *rows, *grid;
 static lv_obj_t *row[ROWS], *swatch[ROWS], *lblLine1[ROWS], *lblLine2[ROWS];
@@ -143,8 +143,26 @@ void filament_create(lv_obj_t *header)
   lv_obj_set_size(btnOpen.btn, px(HEADER_ICON_W), px(HEADER_ICON_H));
   lv_obj_set_ext_click_area(btnOpen.btn, px(HEADER_ICON_REACH));
   lv_obj_add_flag(btnOpen.label, LV_OBJ_FLAG_HIDDEN); // an icon instead of words
-  lv_obj_center(ui_icon(btnOpen.btn, ICON(icon_spool), C_TEXT));
+  spoolImg = ui_icon(btnOpen.btn, ICON(icon_spool), C_TEXT);
+  lv_obj_center(spoolImg);
   lv_obj_add_flag(btnOpen.btn, LV_OBJ_FLAG_HIDDEN);
+}
+
+void filament_print_chrome(bool on)
+{
+  if (!btnOpen.btn) return;
+  if (on) {
+    lv_obj_set_size(btnOpen.btn, print_px(40), print_px(40));
+    lv_obj_set_style_radius(btnOpen.btn, print_px(10), 0);
+    lv_obj_set_style_bg_color(btnOpen.btn, lv_color_hex(C_PRINT_CARD), 0);
+    lv_obj_set_style_border_width(btnOpen.btn, print_px(2), 0);
+    lv_obj_set_style_border_color(btnOpen.btn, lv_color_hex(C_PRINT_LINE), 0);
+  } else {
+    lv_obj_set_size(btnOpen.btn, px(HEADER_ICON_W), px(HEADER_ICON_H));
+    lv_obj_set_style_radius(btnOpen.btn, px(6), 0);
+    lv_obj_set_style_border_width(btnOpen.btn, 0, 0);
+  }
+  lv_obj_center(spoolImg);
 }
 
 static void build()

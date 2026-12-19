@@ -7,6 +7,7 @@ Bambuddy Panel's own code is under the MIT license (see `LICENSE`). It builds on
 | [Material Icons](https://github.com/google/material-design-icons) (`thumb_up`, `thumb_down`, `build`) | The SVGs in `tools/icons/`, unchanged; rasterised into alpha masks in `src/icons.c`, which says so | Apache 2.0 (`tools/icons/LICENSE.txt`) |
 | [LVGL](https://github.com/lvgl/lvgl) | Drawing the screens | MIT |
 | [Montserrat](https://github.com/JulietaUla/Montserrat) | The text on screen: LVGL's built-in `lv_font_montserrat_*` fonts are made from it | SIL Open Font License 1.1 ([text](https://github.com/JulietaUla/Montserrat/blob/711e8ae6b4fa9d33d8482c9ec4871d906a345344/OFL.txt)) |
+| [Sora](https://github.com/sora-xor/sora-font) | The wide printing screen (`src/fonts/`, generated from `tools/fonts/sora`) | SIL Open Font License 1.1 (`tools/fonts/sora/OFL.txt`) |
 | [Font Awesome Free](https://github.com/FortAwesome/Font-Awesome) | The symbols in those same LVGL fonts (the arrow on "Back") | Font: SIL Open Font License 1.1; icons: CC BY 4.0 ([text](https://github.com/FortAwesome/Font-Awesome/blob/ba907eaec40fab01d410c3023a5572b2cb46cea6/LICENSE.txt)) |
 | [TFT_eSPI](https://github.com/Bodmer/TFT_eSPI) | Display driver | FreeBSD, MIT and BSD parts; see its `license.txt` |
 | [GFX Library for Arduino](https://github.com/moononournation/Arduino_GFX) | NV3041A QSPI display driver | BSD 2-Clause, Adafruit's text in its `license.txt` |

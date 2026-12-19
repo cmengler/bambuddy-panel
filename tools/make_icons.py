@@ -24,7 +24,7 @@ SCALES = {"": 1.0, "_x133": 4 / 3}  # 320x240, and 480x320 (boards/README.md)
 ICONS = {
     "icon_thumb_up": ("thumb_up.svg", 84),
     "icon_thumb_down": ("thumb_down.svg", 84),
-    "icon_wrench": ("build.svg", 20),
+    "icon_wrench": ("build.svg", 14),
     "icon_spool": ("spool.svg", 20),
 }
 
