@@ -201,8 +201,11 @@ static void build()
     lv_obj_set_width(lblState[i], LV_SIZE_CONTENT);
 
     bar[i] = lv_bar_create(r);
+    // Children sit inside the border, so the width is the content width minus the same inset
+    // on both sides. Using the full card here left the track flush with the right edge.
+    int contentW = px(cardW) - px(2) * 2;
     lv_obj_set_pos(bar[i], padX, px(cardH) - padY - barH);
-    lv_obj_set_size(bar[i], innerW, barH);
+    lv_obj_set_size(bar[i], contentW - padX * 2, barH);
     lv_bar_set_range(bar[i], 0, 100);
     lv_obj_set_style_bg_color(bar[i], lv_color_hex(C_CHIP), LV_PART_MAIN);
     lv_obj_set_style_radius(bar[i], px(3), LV_PART_MAIN);
