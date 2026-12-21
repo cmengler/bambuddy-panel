@@ -31,6 +31,24 @@ The [documentation site](https://loidolt.github.io/bambuddy-panel/) also covers
 With PlatformIO installed, run `pio test -e test` for the native tests. The desktop simulator needs
 SDL2 and libcurl. Start it with `pio run -e sim -t exec` to explore the screens with sample data.
 
+A firmware build links one screen UI. `src/ui/default/` is the 320×240 layout: the simulator and
+every board except the Guition JC4827W543. `src/ui/480x272/` is the layout for that panel. Build
+it with `pio run -e jc4827w543c` (capacitive GT911) or `pio run -e jc4827w543r` (resistive
+XPT2046). Other profiles, including `cyd-st7789`, build `src/ui/default/`.
+
+| Change | Edit |
+|---|---|
+| What the screen says, which buttons appear, and whether a command may be sent | `src/ui/logic/`. `pio test -e test` covers this. |
+| Buttons, the notice band, backlight, and colours | `src/ui/core/` |
+| How the 320×240 screens are drawn | `src/ui/default/` (`ui.cpp` status, messages, and calibration; `ui_tasks.cpp`, `ui_filament.cpp`, `ui_printers.cpp`; `ui_layout.cpp` for the unit grid) |
+| How the 480×272 screens are drawn | The same filenames under `src/ui/480x272/` |
+
+A behaviour change belongs in `logic` or `core`, so both sizes pick it up. A layout change belongs
+in the folder for that size. The two screen folders are separate copies, so a pixel change in one
+stays there. Icons (`src/icons.c`, from `tools/make_icons.py`) and the Sora fonts (`src/fonts/`)
+are still shared. The simulator window runs `src/ui/default/`. Passing `--size` scales that
+same UI to another resolution.
+
 For build instructions, screenshots or new board profiles, see the
 [development guide](docs/development.md) and [board contributor guide](boards/README.md).
 
