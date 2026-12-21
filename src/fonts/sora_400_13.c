@@ -1,4 +1,4 @@
-#if !defined(SCREEN_H) || SCREEN_H == 320
+#if !defined(SCREEN_H) || SCREEN_H == 272 || SCREEN_H == 320
 /*******************************************************************************
  * Size: 13 px
  * Bpp: 4

@@ -11,6 +11,9 @@ extern const lv_image_dsc_t icon_thumb_up, icon_thumb_up_x133;
 extern const lv_image_dsc_t icon_thumb_down, icon_thumb_down_x133;
 extern const lv_image_dsc_t icon_wrench, icon_wrench_x133;
 extern const lv_image_dsc_t icon_spool, icon_spool_x133;
+extern const lv_image_dsc_t icon_warn, icon_power, icon_wifi_off, icon_sliders;
+extern const lv_image_dsc_t icon_hold, icon_play, icon_pause;
+extern const lv_image_dsc_t icon_thumb_up_sm, icon_thumb_down_sm;
 
 #ifdef __cplusplus
 }

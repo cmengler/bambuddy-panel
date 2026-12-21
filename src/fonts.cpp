@@ -57,18 +57,18 @@ const lv_font_t *sora_font(int weight, int mockPx)
 #endif
 #if !defined(SCREEN_H) || SCREEN_H == 272 || SCREEN_H >= 480
   if (weight == 400) {
-    static const lv_font_t *f[] = {&sora_400_11};
-    static const int s[] = {11};
-    return pick(want, f, s, 1);
+    static const lv_font_t *f[] = {&sora_400_11, &sora_400_12, &sora_400_13, &sora_400_14};
+    static const int s[] = {11, 12, 13, 14};
+    return pick(want, f, s, 4);
   }
   if (weight == 600) {
-    static const lv_font_t *f[] = {&sora_600_11, &sora_600_14, &sora_600_15, &sora_600_16, &sora_600_17};
-    static const int s[] = {11, 14, 15, 16, 17};
-    return pick(want, f, s, 5);
+    static const lv_font_t *f[] = {&sora_600_11, &sora_600_12, &sora_600_13, &sora_600_14, &sora_600_15, &sora_600_16, &sora_600_17};
+    static const int s[] = {11, 12, 13, 14, 15, 16, 17};
+    return pick(want, f, s, 7);
   }
-  static const lv_font_t *f[] = {&sora_700_14, &sora_700_17, &sora_700_22, &sora_700_34};
-  static const int s[] = {14, 17, 22, 34};
-  return pick(want, f, s, 4);
+  static const lv_font_t *f[] = {&sora_700_13, &sora_700_14, &sora_700_17, &sora_700_22, &sora_700_28, &sora_700_34};
+  static const int s[] = {13, 14, 17, 22, 28, 34};
+  return pick(want, f, s, 6);
 #else
   (void)weight;
   return ui.small;

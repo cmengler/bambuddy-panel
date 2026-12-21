@@ -4,7 +4,7 @@ Bambuddy Panel's own code is under the MIT license (see `LICENSE`). It builds on
 
 | What | Used for | License |
 |---|---|---|
-| [Material Icons](https://github.com/google/material-design-icons) (`thumb_up`, `thumb_down`, `build`) | The SVGs in `tools/icons/`, unchanged; rasterised into alpha masks in `src/icons.c`, which says so | Apache 2.0 (`tools/icons/LICENSE.txt`) |
+| [Material Icons](https://github.com/google/material-design-icons) (`thumb_up`, `thumb_down`, `build`, `warning`, `power_settings_new`, `wifi_off`, `tune`, `pan_tool`, `play_arrow`, `pause`) | The SVGs in `tools/icons/`, unchanged; rasterised into alpha masks in `src/icons.c`, which says so | Apache 2.0 (`tools/icons/LICENSE.txt`) |
 | [LVGL](https://github.com/lvgl/lvgl) | Drawing the screens | MIT |
 | [Montserrat](https://github.com/JulietaUla/Montserrat) | The text on screen: LVGL's built-in `lv_font_montserrat_*` fonts are made from it | SIL Open Font License 1.1 ([text](https://github.com/JulietaUla/Montserrat/blob/711e8ae6b4fa9d33d8482c9ec4871d906a345344/OFL.txt)) |
 | [Sora](https://github.com/sora-xor/sora-font) | The wide printing screen (`src/fonts/`, generated from `tools/fonts/sora`) | SIL Open Font License 1.1 (`tools/fonts/sora/OFL.txt`) |
