@@ -31,6 +31,31 @@ struct ViewOptions {
 static const int LINK_LOST_GIVE_UP_S = 300;
 
 View pick_view(const Snapshot &s, const ViewOptions &o);
+
+// 480x272 status screens. Same priority as pick_view, with Heating and Starting split out
+// and Printing-with-error / Paused-with-no-answer as their own layouts. No LVGL.
+enum class PanelView : uint8_t {
+  Offline,
+  CheckSettings,
+  PrinterOffline,
+  Heating,
+  Starting,
+  Printing,
+  PrintingError,
+  Paused,
+  PausedNoAnswer,
+  Verdict,
+  PlateFinished,
+  PlateFailed,
+  Error,
+  Ready,
+  QueueHeld,
+  Idle,
+};
+
+PanelView resolveView(const Snapshot &s, const ViewOptions &o);
+// The last status is still on screen, but Bambuddy is silent: buttons stay disabled.
+bool panel_buttons_locked(const Snapshot &s);
 // Bambuddy has gone quiet but the last status is still being shown: nothing can be pressed.
 bool link_lost(const Snapshot &s);
 // A print is being got ready (heating, levelling), not printing yet.
@@ -80,6 +105,10 @@ static const int MAX_ACTIONS = 2;
 
 // The buttons for a view, the main action first. Returns how many.
 int pick_actions(View v, const Snapshot &s, Action out[MAX_ACTIONS]);
+int pick_panel_actions(PanelView v, const Snapshot &s, Action out[MAX_ACTIONS]);
+void pick_panel_face(PanelView v, const Snapshot &s, Face &out);
+void format_estimated(char *out, size_t size, const Snapshot &s); // "1h 40m estimated"
+void describe_panel_offline(int code, int printerId, char *out, size_t size);
 
 void format_duration(char *out, size_t size, int minutes);  // "1h 05m", "45m"
 void format_left(char *out, size_t size, const Snapshot &s); // "1h 23m left"

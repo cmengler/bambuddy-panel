@@ -995,6 +995,147 @@ static void test_view_for_each_state()
   TEST_ASSERT_EQUAL(View::QueueHeld, pick_view(s, o));
 }
 
+static void test_resolve_view_priority()
+{
+  ViewOptions o;
+  Snapshot s;
+  TEST_ASSERT_EQUAL(PanelView::Offline, resolveView(s, o));
+
+  s.everReachable = true;
+  s.reachable = false;
+  s.httpCode = 401;
+  TEST_ASSERT_EQUAL(PanelView::CheckSettings, resolveView(s, o));
+
+  s = idle_printer();
+  strcpy(s.state, "PREPARE");
+  TEST_ASSERT_EQUAL(PanelView::Heating, resolveView(s, o));
+  strcpy(s.state, "SLICING");
+  TEST_ASSERT_EQUAL(PanelView::Heating, resolveView(s, o));
+  strcpy(s.state, "RUNNING");
+  TEST_ASSERT_EQUAL(PanelView::Printing, resolveView(s, o));
+  s.errorCount = 1;
+  TEST_ASSERT_EQUAL(PanelView::PrintingError, resolveView(s, o));
+
+  s = idle_printer();
+  strcpy(s.state, "PAUSE");
+  TEST_ASSERT_EQUAL(PanelView::Paused, resolveView(s, o));
+  s.everReachable = true;
+  s.reachable = false;
+  s.lostSec = 42;
+  s.httpCode = -11;
+  TEST_ASSERT_TRUE(link_lost(s));
+  TEST_ASSERT_EQUAL(PanelView::PausedNoAnswer, resolveView(s, o));
+  TEST_ASSERT_TRUE(panel_buttons_locked(s));
+
+  s = idle_printer();
+  s.sending = true;
+  TEST_ASSERT_EQUAL(PanelView::Starting, resolveView(s, o));
+
+  s = idle_printer();
+  strcpy(s.state, "FINISH");
+  s.awaitingPlateClear = true;
+  s.verdictPending = true;
+  s.archiveId = 15;
+  s.runId = 26;
+  TEST_ASSERT_EQUAL(PanelView::Verdict, resolveView(s, o));
+  o.skippedArchive = 15;
+  o.skippedRun = 26;
+  TEST_ASSERT_EQUAL(PanelView::PlateFinished, resolveView(s, o));
+
+  o = ViewOptions();
+  s = idle_printer();
+  strcpy(s.state, "FAILED");
+  s.awaitingPlateClear = true;
+  TEST_ASSERT_EQUAL(PanelView::PlateFailed, resolveView(s, o));
+  s.connected = false; // Auto Power Off: plate clear still wins
+  TEST_ASSERT_EQUAL(PanelView::PlateFailed, resolveView(s, o));
+
+  s = idle_printer();
+  s.connected = false;
+  TEST_ASSERT_EQUAL(PanelView::PrinterOffline, resolveView(s, o));
+  s.errorCount = 1; // printer offline beats a leftover error
+  TEST_ASSERT_EQUAL(PanelView::PrinterOffline, resolveView(s, o));
+
+  s = idle_printer();
+  s.errorCount = 1;
+  TEST_ASSERT_EQUAL(PanelView::Error, resolveView(s, o));
+
+  s = idle_printer();
+  s.nextId = 42;
+  s.nextManual = true;
+  s.nextAssigned = false;
+  TEST_ASSERT_EQUAL(PanelView::Idle, resolveView(s, o));
+  s.nextAssigned = true;
+  TEST_ASSERT_EQUAL(PanelView::Ready, resolveView(s, o));
+
+  s = idle_printer();
+  s.held = 2;
+  TEST_ASSERT_EQUAL(PanelView::QueueHeld, resolveView(s, o));
+  TEST_ASSERT_EQUAL(PanelView::Idle, resolveView(idle_printer(), o));
+}
+
+static void test_resolve_view_silence_keeps_the_last_status()
+{
+  ViewOptions o;
+  Snapshot s = idle_printer();
+  s.everReachable = true;
+  strcpy(s.state, "RUNNING");
+  s.reachable = false;
+  s.httpCode = -11;
+  s.lostSec = 40;
+  TEST_ASSERT_EQUAL(PanelView::Printing, resolveView(s, o));
+  TEST_ASSERT_TRUE(panel_buttons_locked(s));
+
+  s.lostSec = LINK_LOST_GIVE_UP_S;
+  TEST_ASSERT_EQUAL(PanelView::Offline, resolveView(s, o));
+  TEST_ASSERT_FALSE(panel_buttons_locked(s));
+
+  s.lostSec = 5;
+  s.httpCode = 401;
+  TEST_ASSERT_EQUAL(PanelView::CheckSettings, resolveView(s, o));
+}
+
+static void test_panel_face_and_actions()
+{
+  Snapshot s = idle_printer();
+  strcpy(s.job, "Fidget_gears_plate_2");
+  s.remainingMin = 100;
+  Face f;
+  pick_panel_face(PanelView::Heating, s, f);
+  TEST_ASSERT_EQUAL_STRING("Heating bed", f.headline);
+  TEST_ASSERT_EQUAL_STRING("Fidget_gears_plate_2", f.sub);
+  char est[32];
+  format_estimated(est, sizeof(est), s);
+  TEST_ASSERT_EQUAL_STRING("1h 40m estimated", est);
+
+  pick_panel_face(PanelView::Idle, s, f);
+  TEST_ASSERT_EQUAL_STRING("Nothing queued", f.headline);
+
+  s.nextId = 7;
+  s.nextAssigned = false;
+  pick_panel_face(PanelView::Idle, s, f);
+  TEST_ASSERT_EQUAL_STRING("Waiting", f.headline);
+  TEST_ASSERT_EQUAL_STRING("For any printer of this model: Bambuddy picks one", f.sub);
+
+  Action a[MAX_ACTIONS];
+  TEST_ASSERT_EQUAL_INT(2, pick_panel_actions(PanelView::Heating, s, a));
+  TEST_ASSERT_EQUAL_STRING("Pause", a[0].text);
+  TEST_ASSERT_EQUAL_STRING("Stop", a[1].text);
+  TEST_ASSERT_TRUE(a[1].hold);
+  TEST_ASSERT_EQUAL_INT(0, pick_panel_actions(PanelView::Starting, s, a));
+  TEST_ASSERT_EQUAL_INT(1, pick_panel_actions(PanelView::PlateFinished, s, a));
+  TEST_ASSERT_EQUAL_STRING("Clear plate", a[0].text);
+  TEST_ASSERT_TRUE(a[0].hold);
+  TEST_ASSERT_EQUAL_INT(1, pick_panel_actions(PanelView::Ready, s, a));
+  TEST_ASSERT_EQUAL_STRING("Start", a[0].text);
+
+  char off[80];
+  describe_panel_offline(401, 1, off, sizeof(off));
+  TEST_ASSERT_EQUAL_STRING("Bambuddy refused the API key. Check it in settings.", off);
+  describe_panel_offline(-11, 1, off, sizeof(off));
+  TEST_ASSERT_EQUAL_STRING("Can't connect to Bambuddy (timed out). Retrying...", off);
+}
+
 // Bambuddy going quiet keeps the last status up; Bambuddy saying no does not.
 static void test_silence_keeps_the_last_status_for_a_while()
 {
@@ -2184,6 +2325,9 @@ int main()
   RUN_TEST(test_command_reply_details);
   RUN_TEST(test_response_budget_is_reusable);
   RUN_TEST(test_view_for_each_state);
+  RUN_TEST(test_resolve_view_priority);
+  RUN_TEST(test_resolve_view_silence_keeps_the_last_status);
+  RUN_TEST(test_panel_face_and_actions);
   RUN_TEST(test_silence_keeps_the_last_status_for_a_while);
   RUN_TEST(test_poll_round_counts_the_silence);
   RUN_TEST(test_plate_gate_follows_bambuddy_setting);
