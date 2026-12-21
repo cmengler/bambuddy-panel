@@ -3,6 +3,7 @@
 // The JSON samples follow what Bambuddy 1.3 returns, trimmed, plus fields the panel must ignore.
 #include <unity.h>
 
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -144,6 +145,41 @@ static void test_status_odd_numbers_are_tamed()
   TEST_ASSERT_EQUAL_INT(0, s.totalLayers);
   TEST_ASSERT_EQUAL_FLOAT(1000, s.nozzle);
   TEST_ASSERT_EQUAL_FLOAT(0, s.bed);
+}
+
+// One number for the screen. The shape of `temperatures` says which rule applies:
+// a lone nozzle (a single tool, or an H3C whose mounted hotend Bambuddy already
+// stored there), a dual-nozzle Bambu (left in `nozzle`, right in `nozzle_2`), or
+// a Printbuddy tool index once `nozzle_3` or `nozzle_4` is present.
+static void test_the_shown_nozzle_is_the_one_in_use()
+{
+  Snapshot s;
+  read(R"({"connected": true, "active_extruder": 0, "temperatures": {"nozzle": 31.7}})", status_filter,
+       [&](JsonDocument &d) { parse_status(d, s); });
+  TEST_ASSERT_EQUAL_FLOAT(31.7f, s.nozzle);
+
+  read(R"({"connected": true, "active_extruder": 0, "temperatures": {"nozzle": 240, "nozzle_2": 210}})",
+       status_filter, [&](JsonDocument &d) { parse_status(d, s); });
+  TEST_ASSERT_EQUAL_FLOAT(210, s.nozzle);
+  read(R"({"connected": true, "active_extruder": 1, "temperatures": {"nozzle": 240, "nozzle_2": 210}})",
+       status_filter, [&](JsonDocument &d) { parse_status(d, s); });
+  TEST_ASSERT_EQUAL_FLOAT(240, s.nozzle);
+  read(R"({"connected": true, "temperatures": {"nozzle": 240, "nozzle_2": 210}})", status_filter,
+       [&](JsonDocument &d) { parse_status(d, s); });
+  TEST_ASSERT_EQUAL_FLOAT(210, s.nozzle);
+
+  const char *four = R"({"connected": true, "active_extruder": %d,
+    "temperatures": {"nozzle": 71, "nozzle_2": 120, "nozzle_3": 97, "nozzle_4": 220}})";
+  char json[192];
+  snprintf(json, sizeof(json), four, 3);
+  read(json, status_filter, [&](JsonDocument &d) { parse_status(d, s); });
+  TEST_ASSERT_EQUAL_FLOAT(220, s.nozzle);
+  snprintf(json, sizeof(json), four, 0);
+  read(json, status_filter, [&](JsonDocument &d) { parse_status(d, s); });
+  TEST_ASSERT_EQUAL_FLOAT(71, s.nozzle);
+  snprintf(json, sizeof(json), four, -1);
+  read(json, status_filter, [&](JsonDocument &d) { parse_status(d, s); });
+  TEST_ASSERT_EQUAL_FLOAT(71, s.nozzle);
 }
 
 // ---------------------------------------------------------------- text the fonts can draw
@@ -2107,6 +2143,7 @@ int main()
   RUN_TEST(test_long_file_names_lose_the_extension_first);
   RUN_TEST(test_long_names_are_cut_not_overrun);
   RUN_TEST(test_status_odd_numbers_are_tamed);
+  RUN_TEST(test_the_shown_nozzle_is_the_one_in_use);
   RUN_TEST(test_text_becomes_ascii);
   RUN_TEST(test_text_is_cut_on_whole_characters);
   RUN_TEST(test_queue_picks_lowest_position);

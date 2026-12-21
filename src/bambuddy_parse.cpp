@@ -132,9 +132,12 @@ void status_filter(JsonDocument &filter)
                         "remaining_time", "layer_num", "total_layers", "awaiting_plate_clear",
                         "stg_cur_name", "current_archive_id"})
     filter[k] = true;
-  filter["temperatures"]["nozzle"] = true;
-  filter["temperatures"]["bed"] = true;
-  filter["temperatures"]["chamber"] = true;
+  // nozzle_2 is the right tool on a dual-nozzle Bambu. nozzle_3 and nozzle_4 are
+  // further tools on a Printbuddy multi-toolhead printer. The raw Moonraker
+  // extruder objects some of those statuses also carry are left out.
+  for (const char *k : {"nozzle", "nozzle_2", "nozzle_3", "nozzle_4", "bed", "chamber"})
+    filter["temperatures"][k] = true;
+  filter["active_extruder"] = true;
   for (const char *k : {"description", "full_code", "severity", "actions"}) filter["hms_errors"][0][k] = true;
   // The slots a spool can sit in: the trays of each AMS and the external holders.
   filter["ams"][0]["id"] = true;
@@ -168,6 +171,33 @@ static uint32_t field_hash(const char *text, uint32_t hash = 2166136261u)
   return hash;
 }
 
+// One nozzle temperature for the screen. See docs/api.md.
+//
+// Only `nozzle` is a reading: use it. That covers a single-nozzle printer and an
+// H3C, where Bambuddy has already stored the hotend mounted on the toolhead in
+// `nozzle` rather than the one just put back in the rack.
+//
+// `nozzle` and `nozzle_2`, and nothing beyond: a dual-nozzle Bambu. `nozzle` is
+// the left tool and `nozzle_2` the right. `active_extruder` 1 is left; every
+// other value, including a field Bambuddy left out, is right (its default is 0).
+//
+// `nozzle_3` or `nozzle_4` as well: a Printbuddy multi-toolhead printer. The
+// fields are tools 0 to 3 and `active_extruder` is that index. An unknown index
+// falls back to `nozzle`.
+static float active_nozzle(JsonObjectConst temps, int active)
+{
+  float primary = number(temps["nozzle"], 0, -100, 1000);
+  bool second = temps["nozzle_2"].is<float>();
+  bool more = temps["nozzle_3"].is<float>() || temps["nozzle_4"].is<float>();
+  if (more) {
+    const char *key = active == 1 ? "nozzle_2" : active == 2 ? "nozzle_3" : active == 3 ? "nozzle_4" : nullptr;
+    if (!key || !temps[key].is<float>()) return primary;
+    return number(temps[key], primary, -100, 1000);
+  }
+  if (second && active != 1) return number(temps["nozzle_2"], primary, -100, 1000);
+  return primary;
+}
+
 void parse_status(JsonDocument &doc, Snapshot &s)
 {
   s.connected = doc["connected"] | false;
@@ -183,7 +213,10 @@ void parse_status(JsonDocument &doc, Snapshot &s)
   s.remainingMin = whole(doc["remaining_time"], 0, 100000);
   s.layer = whole(doc["layer_num"], 0, 1000000);
   s.totalLayers = whole(doc["total_layers"], 0, 1000000);
-  s.nozzle = number(doc["temperatures"]["nozzle"], 0, -100, 1000);
+  int active = 0;
+  JsonVariantConst extruder = doc["active_extruder"];
+  if (extruder.is<float>()) active = (int)extruder.as<float>();
+  s.nozzle = active_nozzle(doc["temperatures"], active);
   s.bed = number(doc["temperatures"]["bed"], 0, -100, 1000);
   s.chamber = number(doc["temperatures"]["chamber"], 0, -100, 1000);
   s.awaitingPlateClear = doc["awaiting_plate_clear"] | false;
