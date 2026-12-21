@@ -10,6 +10,7 @@
 #include "icons.h"
 #include "ui_internal.h"
 #include "ui_logic.h"
+#include "ui_panel.h"
 
 #include <initializer_list>
 
@@ -42,6 +43,7 @@ static Action actions[MAX_ACTIONS];
 static int actionCount = 0;
 static uint32_t shownToast = 0, pressedSince = 0;
 static View view = View::Offline;
+static PanelView panelView = PanelView::Offline;
 static ViewOptions options;
 static Roster latestRoster;
 static bool bootDecided = false;
@@ -62,28 +64,6 @@ static lv_obj_t *row_of(lv_obj_t *parent, int gap)
   lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
   lv_obj_set_style_pad_column(r, px(gap), 0);
   return r;
-}
-
-static uint32_t text_of(Tone t)
-{
-  switch (t) {
-  case Tone::Dim:     return C_DIM;
-  case Tone::Go:      return C_OK_TEXT;
-  case Tone::Caution: return C_WARN_TEXT;
-  case Tone::Danger:  return C_BAD_TEXT;
-  default:            return C_TEXT;
-  }
-}
-
-static uint32_t fill_of(Tone t)
-{
-  switch (t) {
-  case Tone::Go:      return C_GREEN;
-  case Tone::Neutral: return C_BLUE;
-  case Tone::Caution: return C_AMBER;
-  case Tone::Danger:  return C_RED;
-  default:            return C_GREY;
-  }
 }
 
 // ---------------------------------------------------------------- status screen buttons
@@ -526,6 +506,8 @@ void ui_begin()
   lv_obj_remove_flag(scr, LV_OBJ_FLAG_SCROLLABLE);
 
   build_status(scr); // and, through tasks_create, the wrench that opens the maintenance screen
+  panel_create(mainBox);
+  panel_set_options(&options);
 
   // The notice: a band over the whole header, above everything. It covers the header on
   // purpose and entirely, the part of the screen that can best be missed for a moment.
@@ -548,6 +530,7 @@ static void show_message_screen(const char *title, bool code)
   msgPressed = 0;
   msgOffersSettings = false;
   ui_show(mainBox, false);
+  panel_hide();
   tasks_close();
   filament_close();
   ui_session.shownSeq = UINT32_MAX; // the status screen redraws when it comes back
@@ -612,18 +595,6 @@ int ui_message_pressed()
   return p;
 }
 
-// Bambuddy said no, or has been silent too long: say why, and offer the way to the fix.
-static void show_problem(const Snapshot &s)
-{
-  char buf[160];
-  describe_offline(s.httpCode, s.printerId, buf, sizeof(buf));
-  ui_message(view == View::CheckSettings ? "Check settings" : "Offline", buf);
-  ui_message_buttons("Hold to open settings");
-  ui_button_set(btnMsg[0], "Hold to open settings", Kind::Neutral, true);
-  msgOffersSettings = true;
-  lv_refr_now(nullptr);
-}
-
 // x and y are in pixels: the calibration works on the panel's own grid.
 void ui_calibrate(int step, int total, int x, int y)
 {
@@ -633,6 +604,7 @@ void ui_calibrate(int step, int total, int x, int y)
   drop_message();
   tasks_close();
   filament_close();
+  panel_hide();
   lv_label_set_text(lblCal, buf);
   lv_obj_set_pos(crossH, x - CROSS_LEN / 2, y - CROSS_THICK / 2);
   lv_obj_set_pos(crossV, x - CROSS_THICK / 2, y - CROSS_LEN / 2);
@@ -643,24 +615,6 @@ void ui_calibrate(int step, int total, int x, int y)
 }
 
 // ---------------------------------------------------------------- drawing the status screen
-
-// The headline: as large as fits on one line, else the middle size on two.
-static void draw_headline(const Face &f)
-{
-  ui_show(lblHeadline, f.headline[0] != 0);
-  if (!f.headline[0]) return;
-  lv_obj_update_layout(lblHeadline);
-  int w = lv_obj_get_width(lblHeadline);
-  const lv_font_t *font = f.headlineIsName ? ui.medium : ui_fit_font(f.headline, w, 1, ui.large);
-  int lines = 1;
-  if (font == ui.small || f.headlineIsName) {
-    font = ui.medium;
-    lines = 2;
-  }
-  lv_obj_set_style_text_font(lblHeadline, font, 0);
-  lv_obj_set_style_text_color(lblHeadline, lv_color_hex(text_of(f.headlineTone)), 0);
-  ui_set_text(lblHeadline, f.headline, lines);
-}
 
 static void draw_error(const Snapshot &s, bool large, int lines = 0)
 {
@@ -676,30 +630,6 @@ static void draw_error(const Snapshot &s, bool large, int lines = 0)
   else lv_obj_remove_flag(errBox, LV_OBJ_FLAG_CLICKABLE);
   lv_obj_update_layout(errBox);
   ui_set_text(lblErr, s.errors[errorShown], lines > 0 ? lines : large ? 4 : 2);
-}
-
-// Up to `rows` queued jobs, starting with the next one or with the one after it.
-static void draw_queue(const Snapshot &s, bool fromNext, int rows)
-{
-  char dur[16];
-  int shown = 0;
-  auto put = [&](const char *name, int seconds) {
-    if (shown >= rows || shown >= QUEUE_ROWS) return;
-    format_duration(dur, sizeof(dur), seconds / 60);
-    lv_label_set_text(lblQueueTime[shown], dur);
-    lv_obj_set_style_text_color(lblQueueName[shown], lv_color_hex(shown == 0 && fromNext ? C_TEXT : C_DIM), 0);
-    ui_show(queueRow[shown], true);
-    lv_obj_update_layout(queueRow[shown]);
-    ui_set_text(lblQueueName[shown], name);
-    shown++;
-  };
-  for (int i = 0; i < QUEUE_ROWS; i++) ui_show(queueRow[i], false);
-  if (s.nextId != 0) {
-    ui_show(queueBox, true);
-    if (fromNext) put(s.nextName, s.nextSeconds);
-    for (int i = 0; i < s.moreCount; i++) put(s.more[i].name, s.more[i].seconds);
-  }
-  ui_show(queueBox, shown > 0);
 }
 
 static int rounded_deg(float f) { return (int)(f < 0 ? f - 0.5f : f + 0.5f); }
@@ -875,21 +805,57 @@ static void draw_wide_print(const Snapshot &s, bool paused, bool error)
   }
 }
 
+static View view_of(PanelView v)
+{
+  switch (v) {
+  case PanelView::Offline: return View::Offline;
+  case PanelView::CheckSettings: return View::CheckSettings;
+  case PanelView::PrinterOffline: return View::PrinterOffline;
+  case PanelView::Heating:
+  case PanelView::Printing:
+  case PanelView::PrintingError: return View::Printing;
+  case PanelView::Starting: return View::Sending;
+  case PanelView::Paused:
+  case PanelView::PausedNoAnswer: return View::Paused;
+  case PanelView::Verdict: return View::Verdict;
+  case PanelView::PlateFinished:
+  case PanelView::PlateFailed: return View::PlateClear;
+  case PanelView::Error: return View::Error;
+  case PanelView::Ready: return View::Ready;
+  case PanelView::QueueHeld: return View::QueueHeld;
+  default: return View::Idle;
+  }
+}
+
+static void hide_legacy_status()
+{
+  drop_wide_printing();
+  park_error();
+  ui_show(body, false);
+  ui_show(btnRow, false);
+  ui_show(verdictRow, false);
+  for (lv_obj_t *sym : btnSym) if (sym) ui_show(sym, false);
+}
+
 static void draw(const Snapshot &s)
 {
-  char buf[160];
-
-  if (view == View::Offline || view == View::CheckSettings) {
+  if (panelView == PanelView::Offline || panelView == PanelView::CheckSettings) {
     drop_wide_printing();
     apply_print_chrome(false);
     ui_notice_hide();
-    show_problem(s);
+    drop_message();
+    drop_calibration();
+    tasks_close();
+    filament_close();
+    ui_show(mainBox, false);
+    panel_draw(panelView, s);
     return;
   }
   drop_message();
   drop_calibration();
   if (tasks_showing()) {
     drop_wide_printing();
+    panel_hide();
     apply_print_chrome(false);
     filament_close();
     ui_show(mainBox, false);
@@ -899,6 +865,7 @@ static void draw(const Snapshot &s)
   tasks_close();
   if (filament_showing()) {
     drop_wide_printing();
+    panel_hide();
     apply_print_chrome(false);
     ui_show(mainBox, false);
     filament_draw(s);
@@ -906,167 +873,48 @@ static void draw(const Snapshot &s)
   }
   filament_close();
   ui_show(mainBox, true);
+  ui_show(body, true);
 
-  Face f;
-  pick_face(view, s, f);
-  const bool prep = view == View::Printing && preparing(s);
-  const bool running = view == View::Printing && !prep;
-  const bool paused = view == View::Paused;
-  const bool asking = view == View::Verdict;
-  const bool error = s.errorCount > 0 && (running || prep || paused || view == View::Error);
-  // The card printing layout needs the spare width. 320x240 has none.
-  const bool wide = (running || paused) && ui.uw > 320;
-
-  apply_print_chrome(wide);
+  const bool printing = panelView == PanelView::Printing;
+  apply_print_chrome(true);
   tasks_draw_badge(s);
   filament_draw_badge(s);
 
-  actionCount = pick_actions(view, s, actions);
-  int headerH = wide ? print_px(40) : px(HEADER_H);
-  int pad = wide ? print_px(8) : px(10);
+  int headerH = print_px(40);
+  int pad = print_px(8);
   lv_obj_set_size(header, ui.w, headerH);
-  lv_obj_set_y(header, wide ? print_px(8) : 0);
-  lv_obj_set_pos(body, pad, wide ? print_px(8) + headerH + print_px(6) : headerH);
+  lv_obj_set_y(header, print_px(8));
+  lv_obj_set_pos(body, pad, print_px(8) + headerH + print_px(6));
   lv_obj_set_width(body, ui.w - 2 * pad);
-  lv_obj_set_style_pad_row(body, wide ? print_px(6) : px(6), 0);
-  // The body ends above whatever is along the bottom, or runs to the edge when nothing is.
-  if (wide) {
-    int buttons = print_px(48);
-    lv_obj_set_height(body, ui.h - (print_px(8) + headerH + print_px(6)) - print_px(6) - buttons - print_px(8));
-    lv_obj_set_pos(btnRow, pad, ui.h - print_px(8) - buttons);
-    lv_obj_set_size(btnRow, ui.w - 2 * pad, buttons);
-    lv_obj_set_style_pad_column(btnRow, print_px(8), 0);
-  } else {
-    lv_obj_set_height(body, px(ui.uh - HEADER_H - (asking ? 116 : actionCount ? BUTTON_H + 12 : 6)));
-    lv_obj_set_pos(btnRow, px(8), px(ui.uh - BUTTON_H - 6));
-    lv_obj_set_size(btnRow, px(ui.uw - 16), px(BUTTON_H));
-    lv_obj_set_style_pad_column(btnRow, px(8), 0);
-  }
+  lv_obj_set_style_pad_row(body, print_px(6), 0);
+  int buttons = print_px(48);
+  lv_obj_set_height(body, ui.h - (print_px(8) + headerH + print_px(6)) - print_px(6) - buttons - print_px(8));
+  lv_obj_set_pos(btnRow, pad, ui.h - print_px(8) - buttons);
+  lv_obj_set_size(btnRow, ui.w - 2 * pad, buttons);
+  lv_obj_set_style_pad_column(btnRow, print_px(8), 0);
 
-  // The chip names the state and nothing else. One missed answer greys it: what is on screen
-  // may be a few seconds old. The wide printing layout hides it and greys the percent instead.
-  bool stale = s.httpCode != 200;
-  ui_show(lblChip, !wide);
-  lv_label_set_text(lblChip, f.chip);
-  lv_obj_set_style_bg_color(lblChip, lv_color_hex(stale ? C_GREY : fill_of(f.chipTone)), 0);
-  const char *model = wide ? model_of(s) : "";
+  ui_show(lblChip, false);
+  const char *model = model_of(s);
   ui_show(lblModel, model[0] != 0);
   if (model[0]) ui_set_text(lblModel, model);
-  // A long name gets smaller type before it gets cut.
   lv_obj_update_layout(lblName);
-  if (wide) {
-    lv_obj_set_style_text_font(lblName, sora_font(700, 17), 0);
-    ui_set_text(lblName, s.name);
-  } else {
-    const lv_font_t *nameFont = ui_fit_font(s.name, lv_obj_get_width(lblName), 1, ui.medium);
-    lv_obj_set_style_text_font(lblName, nameFont, 0);
-    ui_set_text(lblName, s.name);
-  }
+  lv_obj_set_style_text_font(lblName, sora_font(700, 17), 0);
+  ui_set_text(lblName, s.name);
 
-  if (wide) {
-    draw_wide_print(s, paused, error);
+  if (printing) {
+    panel_hide();
+    ui_show(body, true);
+    actionCount = pick_actions(View::Printing, s, actions);
+    draw_wide_print(s, false, false);
     ui_show(btnRow, actionCount > 0);
     ui_show(verdictRow, false);
     draw_buttons();
     style_print_buttons();
     return;
   }
-  for (lv_obj_t *sym : btnSym) if (sym) ui_show(sym, false);
-  drop_wide_printing();
-  ui_show(lblModel, false);
-  park_error();
 
-  bool job = running || prep || paused || asking || view == View::PlateClear || view == View::Error;
-  ui_show(jobRow, job && s.job[0]);
-  if (job) {
-    bool past = view == View::PlateClear || view == View::Error;
-    lv_obj_set_style_text_color(lblJob, lv_color_hex(past ? C_DIM : C_TEXT), 0);
-    // Who queued it, when that fits beside the job's whole name; the name matters more.
-    buf[0] = 0;
-    if ((running || paused) && s.jobBy[0]) snprintf(buf, sizeof(buf), "by %s", s.jobBy);
-    int nameW, byW;
-    ui_text_lines(s.job, ui.small, 10000, &nameW);
-    ui_text_lines(buf, ui.small, 10000, &byW);
-    bool by = buf[0] && nameW + px(8) + byW <= px(ui.uw - 20);
-    lv_label_set_text(lblBy, by ? buf : "");
-    ui_show(lblBy, by);
-    lv_obj_update_layout(jobRow);
-    ui_set_text(lblJob, s.job);
-  }
-
-  ui_show(bar, running || paused);
-  if (running || paused) lv_bar_set_value(bar, progress_percent(s), LV_ANIM_OFF);
-  ui_show(progRow, running);
-  if (running) {
-    snprintf(buf, sizeof(buf), "%d%%", progress_percent(s));
-    lv_label_set_text(lblPct, buf);
-    format_left(buf, sizeof(buf), s);
-    lv_label_set_text(lblLeft, buf);
-    // The layer count takes what the row has left; the word goes before the numbers do.
-    lv_label_set_text(lblLayers, "");
-    lv_obj_update_layout(progRow);
-    buf[0] = 0;
-    if (s.totalLayers > 0) {
-      snprintf(buf, sizeof(buf), "Layer %d/%d", s.layer, s.totalLayers);
-      int widest;
-      ui_text_lines(buf, ui.small, 10000, &widest);
-      if (widest > lv_obj_get_width(lblLayers)) snprintf(buf, sizeof(buf), "%d/%d", s.layer, s.totalLayers);
-    }
-    lv_label_set_text(lblLayers, buf);
-  }
-
-  draw_headline(f);
-
-  // Paused without an error: where the print stands, since the progress row is not shown.
-  if (paused && !error) {
-    char left[24];
-    format_left(left, sizeof(left), s);
-    if (s.totalLayers > 0) snprintf(f.sub, sizeof(f.sub), "%s, layer %d/%d", left, s.layer, s.totalLayers);
-    else snprintf(f.sub, sizeof(f.sub), "%s", left);
-  }
-  ui_show(lblSub, f.sub[0] != 0);
-  if (f.sub[0]) {
-    lv_obj_set_style_text_color(lblSub, lv_color_hex(text_of(f.subTone)), 0);
-    ui_set_text(lblSub, f.sub, 2);
-  }
-  bool why = view == View::Ready && s.nextWhy[0];
-  ui_show(lblWhy, why);
-  if (why) ui_set_text(lblWhy, s.nextWhy, 2);
-
-  ui_show(errBox, error);
-  if (error) draw_error(s, view == View::Error);
-
-  switch (view) {
-  case View::PlateClear: draw_queue(s, true, 2); break;
-  case View::Ready:      draw_queue(s, false, why ? 0 : 2); break;
-  case View::QueueHeld:  draw_queue(s, true, 2); break;
-  case View::Sending:    draw_queue(s, true, 2); break; // what comes after the one starting
-  case View::Idle:       draw_queue(s, true, QUEUE_ROWS); break;
-  default:               draw_queue(s, true, 0); break;
-  }
-
-  // Temperatures matter while something is hot; the printer's own screen has them otherwise.
-  bool temps = (running || paused) && !error;
-  format_temps(buf, sizeof(buf), s);
-  ui_show(lblTemps, temps && buf[0]);
-  if (temps) ui_set_text(lblTemps, buf);
-  bool next = (running || prep) && !error && s.nextId != 0;
-  ui_show(lblNext, next);
-  if (next) {
-    format_next(buf, sizeof(buf), s);
-    ui_set_text(lblNext, buf);
-  }
-
-  ui_show(btnRow, !asking && actionCount > 0);
-  ui_show(verdictRow, asking);
-  if (asking) {
-    shownArchive = s.archiveId;
-    shownRun = s.runId;
-    lv_obj_update_layout(verdictRow);
-    ui_button_set(btnSkip, "Skip", Kind::Quiet, false); // sized now that the row has its width
-    draw_verdict_buttons();
-  }
-  draw_buttons();
+  hide_legacy_status();
+  panel_draw(panelView, s);
 }
 
 // Solid colour while all is well; blinking when someone needs to come over.
@@ -1107,8 +955,16 @@ void ui_set_roster(const Roster &r)
   if (printers_showing() && r.seq != shownRoster) ui_redraw_soon();
 }
 
-void ui_update(const Snapshot &s)
+void ui_update(const Snapshot &incoming)
 {
+#ifdef PANEL_STATUS_CYCLE
+  static Snapshot cycleHold;
+  cycleHold = panel_cycle_snapshot();
+  const Snapshot &s = cycleHold;
+  (void)incoming;
+#else
+  const Snapshot &s = incoming;
+#endif
   ui_session.latest = &s;
   // The maintenance screen gives way to the status screen when left alone.
   if (tasks_idle_timeout()) ui_session.shownSeq = UINT32_MAX;
@@ -1161,7 +1017,8 @@ void ui_update(const Snapshot &s)
     char buf[64];
     format_lost(buf, sizeof(buf), s);
     if (!ui_session.lostShown) ui_redraw_soon(); // the buttons go quiet
-    ui_notice_draw(buf, true);
+    // Paused already has the mockup side box for this; other states keep the band.
+    if (!(s.connected && strcmp(s.state, "PAUSE") == 0)) ui_notice_draw(buf, true);
     ui_session.lostShown = true;
   } else if (!lost && ui_session.lostShown) {
     ui_notice_hide();
@@ -1206,12 +1063,14 @@ void ui_update(const Snapshot &s)
     // The list redraws in place: cancelling the press there is what made a tap do nothing.
     if (pressed && !list) lv_indev_wait_release(lv_indev_get_next(nullptr));
     ui_session.rendered = s;
-    view = pick_view(s, options);
+    panelView = resolveView(s, options);
+    view = view_of(panelView);
     if (list) {
       drop_message();
       drop_calibration();
       tasks_drop();
       filament_drop();
+      panel_hide();
       ui_show(mainBox, false);
       printers_draw();
       shownRoster = latestRoster.seq;
