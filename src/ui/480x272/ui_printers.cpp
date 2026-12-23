@@ -4,6 +4,7 @@
 // printer. Made when it is opened and taken away when a printer is chosen, the way the
 // maintenance screen is, so both are not in LVGL's memory together.
 #include "ui.h"
+#include "ui_home.h"
 #include "ui_internal.h"
 #include "ui_logic.h"
 
@@ -23,7 +24,7 @@ static lv_obj_t *lblEmpty;
 static lv_obj_t *row[PRINTER_PAGE], *lblName[PRINTER_PAGE], *lblModel[PRINTER_PAGE];
 static lv_obj_t *lblState[PRINTER_PAGE], *lblPct[PRINTER_PAGE], *bar[PRINTER_PAGE];
 static lv_obj_t *dot[MAX_PAGES];
-static UiButton btnBack, btnUp, btnDown;
+static UiButton btnBack, btnUp, btnDown, btnHome;
 static bool showing = false;
 static int page = 0;
 static int highlightId = 0; // the printer being managed, outlined on the list
@@ -37,7 +38,7 @@ static int cardInner = 0;                      // the width the percent and the 
 static int line_h(const lv_font_t *f) { return lv_font_get_line_height(f); }
 
 static int rail_x() { return ui.uw - RAIL_GAP - TARGET; }
-static int body_top() { return MARGIN; }
+static int body_top() { return MARGIN + 40; } // room for Back to Home
 static int body_h() { return ui.uh - body_top() - MARGIN; }
 
 static int text_w(const char *text, const lv_font_t *font)
@@ -71,6 +72,15 @@ static void back_fire(UiButton &)
   ui_cancel_pending();
   panel_show_printers();
   printers_open();
+}
+
+static void home_fire(UiButton &)
+{
+  openingId = 0;
+  ui_cancel_pending();
+  printers_close();
+  home_open();
+  panel_show_printers();
 }
 
 static void page_fire(UiButton &b)
@@ -146,6 +156,7 @@ bool printers_claim(int &printerId)
 void printers_open()
 {
   showing = true;
+  home_close();
   openingId = 0;
   int index = 0;
   for (int i = 0; i < roster.count; i++)
@@ -170,6 +181,17 @@ static void build()
   lv_obj_set_style_bg_color(listBox, lv_color_hex(C_PRINT_BG), 0);
   btnUp = UiButton();
   btnDown = UiButton();
+  btnHome = UiButton();
+
+  ui_button_create(btnHome, listBox, home_fire);
+  lv_obj_set_pos(btnHome.btn, print_px(8), print_px(8));
+  lv_obj_set_size(btnHome.btn, print_px(44), print_px(40));
+  ui_button_set(btnHome, LV_SYMBOL_LEFT, Kind::Quiet, false);
+  lv_obj_set_style_radius(btnHome.btn, print_px(10), 0);
+  lv_obj_set_style_bg_color(btnHome.btn, lv_color_hex(C_PRINT_CARD), 0);
+  lv_obj_set_style_border_width(btnHome.btn, print_px(2), 0);
+  lv_obj_set_style_border_color(btnHome.btn, lv_color_hex(C_PRINT_LINE), 0);
+  lv_obj_set_style_text_color(btnHome.label, lv_color_hex(C_TEXT), 0);
 
   const int railX = rail_x();
   const int bodyTop = body_top();
@@ -247,7 +269,7 @@ static void build()
     lv_obj_remove_flag(bar[i], LV_OBJ_FLAG_CLICKABLE);
   }
 
-  lblEmpty = ui_label(listBox, ui.small, C_DIM, MARGIN, MARGIN, rail_x() - RAIL_GAP - MARGIN);
+  lblEmpty = ui_label(listBox, ui.small, C_DIM, MARGIN, body_top(), rail_x() - RAIL_GAP - MARGIN);
   lv_obj_add_flag(lblEmpty, LV_OBJ_FLAG_HIDDEN);
 }
 

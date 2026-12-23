@@ -230,6 +230,11 @@ static void task(void *)
       listed = true;
       discover = false;
       int count = localRoster.known ? localRoster.count : 0;
+#if defined(SCREEN_H) && SCREEN_H == 272
+      // The 480x272 panel starts on Home, which keeps reading the fleet until a printer is opened.
+      fleet = true;
+      (void)count;
+#else
       if (count > 1) {
         fleet = true;
       } else {
@@ -239,6 +244,7 @@ static void task(void *)
         else if (id > 0) poller.printerId = id;
         namesAt = millis();
       }
+#endif
     } else {
       apply_wish();
     }

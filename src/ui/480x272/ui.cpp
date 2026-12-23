@@ -10,6 +10,7 @@
 #include "icons.h"
 #include "ui_internal.h"
 #include "ui_logic.h"
+#include "ui_home.h"
 #include "ui_panel.h"
 
 #include <initializer_list>
@@ -514,6 +515,10 @@ void ui_begin()
   ui_notice_build(px(HEADER_H), px(TARGET - HEADER_H));
 
   ui_show(mainBox, false);
+#ifndef PANEL_STATUS_CYCLE
+  home_open();
+  panel_show_printers();
+#endif
   ui_session.activeAt = millis() | 1;
 }
 
@@ -963,7 +968,7 @@ void ui_set_roster(const Roster &r)
 {
   latestRoster = r;
   printers_set(r);
-  if (printers_showing() && r.seq != shownRoster) ui_redraw_soon();
+  if ((home_showing() || printers_showing()) && r.seq != shownRoster) ui_redraw_soon();
 }
 
 void ui_update(const Snapshot &incoming)
@@ -1039,11 +1044,13 @@ void ui_update(const Snapshot &incoming)
   if (s.printerId > 0 && !waitPrinter) printers_note(s.printerId);
   if (!bootDecided && latestRoster.attempted) {
     bootDecided = true;
+#ifdef PANEL_STATUS_CYCLE
     if (latestRoster.known && latestRoster.count > 1) printers_open();
     else if (latestRoster.known && latestRoster.count == 1 && latestRoster.printers[0].id > 0)
       panel_select_printer(latestRoster.printers[0].id);
+#endif
   }
-  if (latestRoster.attempted) printers_set_back(latestRoster.known && latestRoster.count > 1);
+  if (latestRoster.attempted) printers_set_back(true);
   // The list closes on the tap. The printer page waits until that printer has been read, so the
   // previous one's job does not flash, and a printer that has not answered is not "Offline" yet.
   int opened = 0;
@@ -1066,27 +1073,47 @@ void ui_update(const Snapshot &incoming)
     ui_session.shownSeq = UINT32_MAX;
   }
 
+  bool home = home_showing();
   bool list = printers_showing();
-  bool drawList = list && (ui_session.shownSeq == UINT32_MAX || latestRoster.seq != shownRoster);
-  bool drawStatus = !list && !waitPrinter && s.seq != ui_session.shownSeq && s.seq != 0 && !holding;
-  if (drawList || drawStatus) {
+  // Boot and setup messages stay until Bambuddy has answered the printer list. After that,
+  // Home (or the printer page) takes the screen. A later message, such as Opening, stays
+  // until the page it is waiting for is ready to draw.
+  bool bootMessage = msgBox && !latestRoster.attempted;
+  bool holdMessage = msgBox && (bootMessage || waitPrinter);
+  bool drawHome = !holdMessage && home && (ui_session.shownSeq == UINT32_MAX || latestRoster.seq != shownRoster);
+  bool drawList = !holdMessage && list && (ui_session.shownSeq == UINT32_MAX || latestRoster.seq != shownRoster);
+  bool drawStatus = !holdMessage && !home && !list && !waitPrinter && s.seq != ui_session.shownSeq && s.seq != 0 && !holding;
+  if (drawHome || drawList || drawStatus) {
     // A status redraw can change what a button does, so a finger still down must not land on it.
     // The list redraws in place: cancelling the press there is what made a tap do nothing.
-    if (pressed && !list) lv_indev_wait_release(lv_indev_get_next(nullptr));
+    if (pressed && !list && !home) lv_indev_wait_release(lv_indev_get_next(nullptr));
     ui_session.rendered = s;
     panelView = resolveView(s, options);
     view = view_of(panelView);
-    if (list) {
+    if (home) {
       drop_message();
       drop_calibration();
       tasks_drop();
       filament_drop();
+      printers_close();
+      panel_hide();
+      ui_show(mainBox, false);
+      home_draw(latestRoster);
+      shownRoster = latestRoster.seq;
+      ui_session.shownSeq = s.seq;
+    } else if (list) {
+      drop_message();
+      drop_calibration();
+      tasks_drop();
+      filament_drop();
+      home_close();
       panel_hide();
       ui_show(mainBox, false);
       printers_draw();
       shownRoster = latestRoster.seq;
       ui_session.shownSeq = s.seq;
     } else {
+      home_close();
       draw(s);
       ui_session.shownSeq = s.seq; // after draw: a message screen resets it
     }
@@ -1097,6 +1124,7 @@ void ui_update(const Snapshot &incoming)
   // Bright while someone is at the panel or should come to it; dimmed otherwise.
   if (pressed) ui_touched();
   bool status = !lv_obj_has_flag(mainBox, LV_OBJ_FLAG_HIDDEN);
-  bool rest = printers_showing() || (s.seq != 0 && status && !wants_someone() && !lost && !ui_session.pend.active);
-  ui_set_dimmed(rest && millis() - ui_session.activeAt > DIM_AFTER_MS);
+  bool rest = home_showing() || printers_showing() || (s.seq != 0 && status && !wants_someone() && !lost && !ui_session.pend.active);
+  uint32_t idle = millis() - ui_session.activeAt;
+  ui_set_dimmed(rest && idle > DIM_AFTER_MS && idle < 0x80000000u);
 }

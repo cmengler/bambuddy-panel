@@ -42,6 +42,10 @@
 #include "setup_page.h"
 #include "spools.h"
 #include "ui.h"
+#if defined(SCREEN_H) && SCREEN_H == 272
+#include "ui/480x272/ui_home.h"
+#include "ui_internal.h"
+#endif
 
 static Snapshot cur;
 #ifdef SCREEN_W
@@ -681,6 +685,38 @@ static int run_shots(const std::string &dir)
   snprintf(one.printers[0].name, sizeof(one.printers[0].name), "X1C");
   snprintf(one.printers[0].model, sizeof(one.printers[0].model), "Bambu Lab X1 Carbon");
   ui_set_roster(one);
+#if defined(SCREEN_H) && SCREEN_H == 272
+  // Home is the first screen on this UI. Capture it, then leave it so the status tour
+  // still photographs the printer page.
+  Roster homeRoster;
+  homeRoster.attempted = homeRoster.known = true;
+  homeRoster.seq = 2;
+  homeRoster.count = 8;
+  homeRoster.connected = 8;
+  homeRoster.printing = 2;
+  for (int i = 0; i < homeRoster.count; i++) {
+    homeRoster.printers[i].id = i + 1;
+    snprintf(homeRoster.printers[i].name, sizeof(homeRoster.printers[i].name), "Printer %d", i + 1);
+    homeRoster.printers[i].pill = i < 2 ? PrinterPill::Printing : PrinterPill::Idle;
+  }
+  ui_set_roster(homeRoster);
+  cur = scenarios[0].make();
+  cur.seq = 1;
+  spin(20); // millis | 1 can sit one tick ahead of the shot clock and dim the panel at once
+  ui_update(cur);
+  lv_timer_handler();
+  lv_refr_now(disp);
+  if (!save(dir, "home")) return 1;
+  tap(disp, label_target("Printers"));
+  if (!save(dir, "home-printers")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
+  if (!save(dir, "home-again")) return 1;
+  home_close();
+  printers_close();
+  panel_select_printer(1);
+  ui_set_roster(one);
+  ui_redraw_soon();
+#endif
   for (int i = 0; i < scenarioCount; i++) {
     cur = scenarios[i].make();
     cur.seq = i + 1;
@@ -1008,6 +1044,9 @@ static int run_shots(const std::string &dir)
   card(5, "P1P", "Bambu Lab P1P", 0, 0, PrinterPill::Error);
   card(6, "A1", "Bambu Lab A1", 0, 0, PrinterPill::Idle);
   ui_set_roster(printers);
+#if defined(SCREEN_H) && SCREEN_H == 272
+  printers_open();
+#endif
   ui_update(cur);
   lv_timer_handler();
   lv_refr_now(disp);
@@ -1502,6 +1541,10 @@ static void live_poll()
     listed = liveRoster.known;
     liveDiscover = false;
     int count = liveRoster.known ? liveRoster.count : 0;
+#if defined(SCREEN_H) && SCREEN_H == 272
+    liveFleet = true; // Home keeps the fleet counts until a printer is opened
+    (void)count;
+#else
     if (count > 1) {
       liveFleet = true; // the screen opens the list once it sees this roster
     } else {
@@ -1514,6 +1557,7 @@ static void live_poll()
       }
       liveNamesAt = millis();
     }
+#endif
   }
 
   if (liveFleet) {
@@ -1533,6 +1577,22 @@ static int run_window()
 
   if (live) ui_message("Connecting", "Asking Bambuddy...");
   else load_scenario(0);
+#if defined(SCREEN_H) && SCREEN_H == 272
+  if (!live) {
+    Roster home;
+    home.attempted = home.known = true;
+    home.seq = 1;
+    home.count = 8;
+    home.connected = 8;
+    home.printing = 2;
+    for (int i = 0; i < home.count; i++) {
+      home.printers[i].id = i + 1;
+      snprintf(home.printers[i].name, sizeof(home.printers[i].name), "Printer %d", i + 1);
+      home.printers[i].pill = i < 2 ? PrinterPill::Printing : PrinterPill::Idle;
+    }
+    ui_set_roster(home);
+  }
+#endif
 
   uint32_t lastPoll = 0;
   for (;;) {

@@ -4,6 +4,12 @@ The status label in the header names the current state. **Tap** a button for an 
 **Hold** buttons fill over 1.5 seconds and act when full. Release early to cancel. Use the printer’s
 own controls to set temperatures, change print speed or operate its light.
 
+## Home on the 480×272 panel
+
+The JC4827W543 panel starts on **Home**. It shows whether Bambuddy is connected, how many printers
+the key can see, and how many are printing. **Printers** opens the printer list. **Assign** is on
+the screen for the spool-scan flow that follows. The back arrow on the list returns to Home.
+
 ## Status and controls
 
 | Screen | What you can do |

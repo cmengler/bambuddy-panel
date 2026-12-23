@@ -41,7 +41,7 @@ XPT2046). Other profiles, including `cyd-st7789`, build `src/ui/default/`.
 | What the screen says, which buttons appear, and whether a command may be sent | `src/ui/logic/`. `pio test -e test` covers this. |
 | Buttons, the notice band, backlight, and colours | `src/ui/core/` |
 | How the 320×240 screens are drawn | `src/ui/default/` (`ui.cpp` status, messages, and calibration; `ui_tasks.cpp`, `ui_filament.cpp`, `ui_printers.cpp`; `ui_layout.cpp` for the unit grid) |
-| How the 480×272 screens are drawn | The same filenames under `src/ui/480x272/` (`ui.cpp` keeps Printing; `ui_panel.cpp` draws the other status states from `resolveView`) |
+| How the 480×272 screens are drawn | The same filenames under `src/ui/480x272/` (`ui.cpp` keeps Printing; `ui_home.cpp` is the first screen; `ui_panel.cpp` draws the other status states from `resolveView`) |
 
 A behaviour change belongs in `logic` or `core`, so both sizes pick it up. A layout change belongs
 in the folder for that size. The two screen folders are separate copies, so a pixel change in one
