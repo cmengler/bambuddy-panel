@@ -1122,6 +1122,9 @@ static void test_panel_face_and_actions()
   TEST_ASSERT_EQUAL_STRING("Pause", a[0].text);
   TEST_ASSERT_EQUAL_STRING("Stop", a[1].text);
   TEST_ASSERT_TRUE(a[1].hold);
+  TEST_ASSERT_EQUAL_INT(2, pick_actions(View::Printing, s, a));
+  TEST_ASSERT_EQUAL_STRING("Stop", a[1].text);
+  TEST_ASSERT_TRUE(a[1].hold);
   TEST_ASSERT_EQUAL_INT(0, pick_panel_actions(PanelView::Starting, s, a));
   TEST_ASSERT_EQUAL_INT(1, pick_panel_actions(PanelView::PlateFinished, s, a));
   TEST_ASSERT_EQUAL_STRING("Clear plate", a[0].text);

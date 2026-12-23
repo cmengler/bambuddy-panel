@@ -121,8 +121,9 @@ What does not come for free:
   and the middle of the screen stays empty. They want a layout of their own in `ui.cpp`.
 - **Icons** are drawn for one pixel per unit and stretched on other screens, which costs some
   sharpness. `tools/make_icons.py` can draw them at any size if that starts to matter.
-- **Memory.** LVGL has 64 KB (`LV_MEM_SIZE` in `platformio.ini`), enough for the screens at any
-  size tried in the simulator, which prints the peak with every screenshot. The draw buffer
+- **Memory.** LVGL has 64 KB (`LV_MEM_SIZE` in `platformio.ini`) on the 320×240 boards. The
+  JC4827W543 profile raises that to 128 KB for the 480×272 status tree. The simulator prints
+  the peak with every screenshot. The draw buffer
   grows with the screen: 800x480 needs 77 KB of static RAM at the default, more than an ESP32
   without PSRAM has spare next to WiFi. Lower `DRAW_BUF_ROWS` there.
 

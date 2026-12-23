@@ -62,7 +62,7 @@ const wr=(k,n)=>`<div class="wr ${k||''}">${W}${n?`<span>${n}</span>`:''}</div>`
 const hdr=(name,chip,cls,w)=>`<div class="hdr"><div class="name">${name}</div>${w===undefined?wr('due',2):w}<div class="chip c-${cls}">${chip}</div></div>`;
 const btns=(...b)=>`<div class="btns">${b.join('')}</div>`;
 const b=(cls,label,extra='')=>`<div class="b ${cls}">${extra}<span>${label}</span></div>`;
-const PAUSE=b('neutral','❚❚ Pause'), STOP=b('stop','■ Hold to stop'), RESUME=b('go','▶ Resume');
+const PAUSE=b('neutral','❚❚ Pause'), STOP=b('stop','■ Stop'), RESUME=b('go','▶ Resume');
 const bar=p=>`<div class="bar"><i style="width:${p}%"></i></div>`;
 const temps='<div class="dim">Nozzle 220°&nbsp;&nbsp; Bed 60°&nbsp;&nbsp; Chamber 38°</div>';
 const prog=`<div class="one">Fidget_gears_plate_2</div>${bar(42)}<div class="row"><span class="h28">42%</span><span class="h20">1h 23m left</span><span class="dim r">Layer 86/203</span></div>`;
@@ -77,7 +77,7 @@ const screens=[
 ['Preparing','The stage is the headline. No 0%, no layer count.',
  hdr('X1C','Preparing','neutral')+`<div class="body"><div class="one">Fidget_gears_plate_2</div><div class="h28">Auto bed leveling</div><div class="dim">About 2h 05m once it starts</div><div class="dim one">Next: Articulated_dragon_plate_1 (3h 12m), +2 more</div></div>`+btns(PAUSE,STOP)],
 ['Holding Stop','The fill crosses the button in 1.5 s. The label does not change. Letting go drains it.',
- hdr('X1C','Printing','neutral')+`<div class="body">${prog}${temps}</div>`+btns(PAUSE,b('stop','■ Hold to stop','<i class="fill" style="width:60%"></i>'))],
+ hdr('X1C','Printing','neutral')+`<div class="body">${prog}${temps}</div>`+btns(PAUSE,b('stop','■ Stop','<i class="fill" style="width:60%"></i>'))],
 ['After the hold: pending','From the moment the hold completes until Bambuddy answers. Nothing else can be pressed.',
  hdr('X1C','Printing','neutral')+`<div class="body">${prog}${temps}</div>`+btns(b('neutral off','❚❚ Pause'),b('stop pend','Stopping...'))],
 ['Printing with an error','A box, not just red text, and a count when there are more. A tap shows the next one.',

@@ -680,6 +680,7 @@ static void apply_print_chrome(bool on)
 }
 
 static lv_obj_t *btnSym[MAX_ACTIONS];
+static lv_obj_t *btnHold[MAX_ACTIONS];
 
 static void style_print_buttons()
 {
@@ -689,16 +690,20 @@ static void style_print_buttons()
     bool under_way = ui_pending(a.cmd, a.arg);
     lv_obj_set_style_radius(b.btn, print_px(10), 0);
     if (b.fill) lv_obj_set_style_radius(b.fill, print_px(10), 0);
-    // Sora has no pause/play/stop glyphs, so the symbol stays in Montserrat beside the words.
+    // Sora has no pause/play glyphs, so those stay in Montserrat. Stop uses the mockup hold hand.
     if (!btnSym[i]) {
       btnSym[i] = lv_label_create(b.btn);
       lv_obj_set_style_text_font(btnSym[i], ui.medium, 0);
     }
+    if (!btnHold[i]) {
+      btnHold[i] = ui_icon(b.btn, &icon_hold, C_PRINT_STOP_TEXT);
+      lv_obj_add_flag(btnHold[i], LV_OBJ_FLAG_IGNORE_LAYOUT);
+    }
     const char *symbol = under_way ? ""
                          : a.icon == Icon::Pause ? LV_SYMBOL_PAUSE
                          : a.icon == Icon::Play  ? LV_SYMBOL_PLAY
-                         : a.icon == Icon::Stop  ? LV_SYMBOL_STOP
                                                  : "";
+    bool holdIcon = !under_way && a.kind == Kind::Stop;
     lv_label_set_text(btnSym[i], symbol);
     lv_label_set_text(b.label, under_way ? a.pending : a.text);
     lv_obj_set_style_text_font(btnSym[i], ui.small, 0);
@@ -708,6 +713,7 @@ static void style_print_buttons()
       lv_obj_set_style_border_color(b.btn, lv_color_hex(b.enabled ? C_PRINT_STOP : C_GREY), 0);
       lv_obj_set_style_text_color(b.label, lv_color_hex(b.enabled ? C_PRINT_STOP_TEXT : C_DIM), 0);
       lv_obj_set_style_text_color(btnSym[i], lv_color_hex(b.enabled ? C_PRINT_STOP_TEXT : C_DIM), 0);
+      lv_obj_set_style_image_recolor(btnHold[i], lv_color_hex(b.enabled ? C_PRINT_STOP_TEXT : C_DIM), 0);
       lv_obj_set_style_text_font(b.label, sora_font(600, 15), 0);
     } else {
       lv_obj_set_style_bg_opa(b.btn, LV_OPA_COVER, 0);
@@ -720,11 +726,15 @@ static void style_print_buttons()
     }
     lv_obj_update_layout(b.btn);
     int gap = print_px(8);
-    int total = lv_obj_get_width(btnSym[i]) + (*symbol ? gap : 0) + lv_obj_get_width(b.label);
+    lv_obj_t *mark = holdIcon ? btnHold[i] : btnSym[i];
+    bool marked = holdIcon || *symbol;
+    int markW = marked ? lv_obj_get_width(mark) : 0;
+    int total = markW + (marked ? gap : 0) + lv_obj_get_width(b.label);
     int x = (lv_obj_get_width(b.btn) - total) / 2;
-    lv_obj_align(btnSym[i], LV_ALIGN_LEFT_MID, x, 0);
-    lv_obj_align(b.label, LV_ALIGN_LEFT_MID, x + lv_obj_get_width(btnSym[i]) + (*symbol ? gap : 0), 0);
-    ui_show(btnSym[i], *symbol != 0);
+    lv_obj_align(mark, LV_ALIGN_LEFT_MID, x, 0);
+    lv_obj_align(b.label, LV_ALIGN_LEFT_MID, x + markW + (marked ? gap : 0), 0);
+    ui_show(btnSym[i], !holdIcon && *symbol != 0);
+    ui_show(btnHold[i], holdIcon);
   }
 }
 
@@ -835,6 +845,7 @@ static void hide_legacy_status()
   ui_show(btnRow, false);
   ui_show(verdictRow, false);
   for (lv_obj_t *sym : btnSym) if (sym) ui_show(sym, false);
+  for (lv_obj_t *hold : btnHold) if (hold) ui_show(hold, false);
 }
 
 static void draw(const Snapshot &s)
@@ -904,7 +915,7 @@ static void draw(const Snapshot &s)
   if (printing) {
     panel_hide();
     ui_show(body, true);
-    actionCount = pick_actions(View::Printing, s, actions);
+    actionCount = pick_panel_actions(PanelView::Printing, s, actions);
     draw_wide_print(s, false, false);
     ui_show(btnRow, actionCount > 0);
     ui_show(verdictRow, false);

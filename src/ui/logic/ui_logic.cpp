@@ -253,7 +253,7 @@ int pick_actions(View v, const Snapshot &s, Action out[MAX_ACTIONS])
   auto add = [&](Action a) {
     if (n < MAX_ACTIONS) out[n++] = a;
   };
-  const Action stop = {"Hold to stop", "Stopping...", Command::Stop, true, Kind::Stop, Icon::Stop, 0, 0};
+  const Action stop = {"Stop", "Stopping...", Command::Stop, true, Kind::Stop, Icon::Stop, 0, 0};
   // Resuming the queue can start a print, so it is held like Start. Beside another button it
   // is the quiet one.
   auto resumeQueue = [&](bool main) {

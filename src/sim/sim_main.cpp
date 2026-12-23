@@ -44,7 +44,11 @@
 #include "ui.h"
 
 static Snapshot cur;
+#ifdef SCREEN_W
+static int screenW = SCREEN_W, screenH = SCREEN_H; // --size
+#else
 static int screenW = 320, screenH = 240; // --size
+#endif
 static bool live = false;
 static bool ledR, ledG, ledB;
 static Poller poller;
@@ -804,7 +808,7 @@ static int run_shots(const std::string &dir)
   cur = scenarios[0].make(); // the tap paused the made-up print; start over
   cur.seq = nextSeq();
   spin(50);
-  at = button("Hold to stop");
+  at = button("Stop");
   press(disp, at.x, at.y, 800);
   if (!save(dir, "pressed-hold")) return 1;
   release();

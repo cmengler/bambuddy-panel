@@ -9,8 +9,8 @@ own controls to set temperatures, change print speed or operate its light.
 | Screen | What you can do |
 |---|---|
 | **Starting** | Wait while Bambuddy sends the queued job to the printer. |
-| **Preparing** or **Printing** | Tap **Pause** or hold to stop. Preparing shows the current stage. Printing shows progress, time left and, when available, layer and temperatures. |
-| **Paused** | Read any reported error. Tap **Resume** or hold to stop. |
+| **Preparing** or **Printing** | Tap **Pause** or hold **Stop**. Preparing shows the current stage. Printing shows progress, time left and, when available, layer and temperatures. |
+| **Paused** | Read any reported error. Tap **Resume** or hold **Stop**. |
 | **Finished** with “How did it print?” | Tap thumbs up, thumbs down or **Skip**. |
 | **Finished** or **Failed** with a plate prompt | Remove the print, check the plate, then hold to confirm it is clear. |
 | **Ready** | Check the job name and any reason Bambuddy gives for waiting. Hold to start the staged job. |

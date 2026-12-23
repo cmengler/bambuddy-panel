@@ -47,7 +47,7 @@ A behaviour change belongs in `logic` or `core`, so both sizes pick it up. A lay
 in the folder for that size. The two screen folders are separate copies, so a pixel change in one
 stays there. Icons (`src/icons.c`, from `tools/make_icons.py`) and the Sora fonts (`src/fonts/`)
 are still shared. The simulator window runs `src/ui/default/`. Passing `--size` scales that
-same UI to another resolution.
+same UI to another resolution. `pio run -e sim480 -t exec` opens the 480×272 UI.
 
 For build instructions, screenshots or new board profiles, see the
 [development guide](docs/development.md) and [board contributor guide](boards/README.md).

@@ -185,8 +185,7 @@ Built as above, with these differences, each forced by something found while bui
   not in the band: on the maintenance screen the band would lie over Back and the page buttons.
   A failure still uses the band.
 - **Hold fill**: rounded like the button, not clipped to it, for the same memory reason.
-- **"Hold to stop"** is in the small size at 320x240, where it does not fit its half of the
-  row in the larger one; at 480x320 it does.
+- **Stop** is in the small size at 320x240.
 - **The QR code** is 92 units, not 104, so the password fits beside it in the larger size.
 - **The message, calibration and maintenance screens** are made when shown and taken away
   after. Kept all at once, the new screens ran LVGL out of memory. Now the status screen uses
