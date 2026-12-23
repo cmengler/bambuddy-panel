@@ -2,13 +2,15 @@
 """Turns the SVG icons in tools/icons/ into src/icons.c.
 
 Each icon becomes an 8-bit alpha mask (the UI picks the colour). Plain Python, no packages:
-it reads the filled <path> elements, flattens their curves and fills them with smoothing.
-Handles the path commands these icons use (M L H V C S Z, either case); not a general SVG reader.
+it reads <path> and <rect> elements, flattens their curves and fills or strokes them with smoothing.
+Handles the path commands these icons use (M L H V C S A Z, either case); not a general SVG reader.
 
-The icons are Google's Material Icons, Apache License 2.0 (see tools/icons/LICENSE.txt).
+Most icons are Google's Material Icons, Apache License 2.0 (see tools/icons/LICENSE.txt).
+print.svg and nfc.svg are the outline icons from the 480 home mockup.
 
 Run from anywhere:  python3 tools/make_icons.py
 """
+import math
 import re
 from pathlib import Path
 
@@ -40,10 +42,11 @@ ICONS_NATIVE = {
     "icon_thumb_up_sm": ("thumb_up.svg", 24),
     "icon_thumb_down_sm": ("thumb_down.svg", 24),
     "icon_print": ("print.svg", 32),
+    "icon_nfc": ("nfc.svg", 32),
 }
 
-TOKEN = re.compile(r"[MmLlHhVvCcSsZz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?")
-ARGS = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Z": 0}
+TOKEN = re.compile(r"[MmLlHhVvCcSsAaZz]|[-+]?(?:\d*\.\d+|\d+\.?)(?:[eE][-+]?\d+)?")
+ARGS = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "A": 7, "Z": 0}
 
 
 def cubic(p0, p1, p2, p3):
@@ -54,10 +57,63 @@ def cubic(p0, p1, p2, p3):
                     for a, b, c, d in zip(p0, p1, p2, p3))
 
 
+def arc_points(p0, rx, ry, phi_deg, large, sweep, p1):
+    """SVG elliptical arc as a polyline, endpoint parameterization (SVG spec F.6.5)."""
+    x1, y1 = p0
+    x2, y2 = p1
+    if rx == 0 or ry == 0 or (x1 == x2 and y1 == y2):
+        return [p1]
+    rx, ry = abs(rx), abs(ry)
+    phi = math.radians(phi_deg % 360.0)
+    cos_phi, sin_phi = math.cos(phi), math.sin(phi)
+    dx, dy = (x1 - x2) / 2.0, (y1 - y2) / 2.0
+    x1p = cos_phi * dx + sin_phi * dy
+    y1p = -sin_phi * dx + cos_phi * dy
+    lam = (x1p * x1p) / (rx * rx) + (y1p * y1p) / (ry * ry)
+    if lam > 1:
+        s = math.sqrt(lam)
+        rx, ry = rx * s, ry * s
+    rx2, ry2 = rx * rx, ry * ry
+    num = rx2 * ry2 - rx2 * y1p * y1p - ry2 * x1p * x1p
+    den = rx2 * y1p * y1p + ry2 * x1p * x1p
+    coef = math.sqrt(max(0.0, num / den)) if den else 0.0
+    if bool(large) == bool(sweep):
+        coef = -coef
+    cxp = coef * (rx * y1p) / ry
+    cyp = coef * -(ry * x1p) / rx
+    cx = cos_phi * cxp - sin_phi * cyp + (x1 + x2) / 2.0
+    cy = sin_phi * cxp + cos_phi * cyp + (y1 + y2) / 2.0
+
+    def angle(ux, uy, vx, vy):
+        n = math.hypot(ux, uy) * math.hypot(vx, vy)
+        if n == 0:
+            return 0.0
+        c = max(-1.0, min(1.0, (ux * vx + uy * vy) / n))
+        a = math.acos(c)
+        return -a if ux * vy - uy * vx < 0 else a
+
+    theta1 = angle(1, 0, (x1p - cxp) / rx, (y1p - cyp) / ry)
+    dtheta = angle((x1p - cxp) / rx, (y1p - cyp) / ry, (-x1p - cxp) / rx, (-y1p - cyp) / ry)
+    if not sweep and dtheta > 0:
+        dtheta -= 2 * math.pi
+    elif sweep and dtheta < 0:
+        dtheta += 2 * math.pi
+    steps = max(8, int(abs(dtheta) / (math.pi / 16)))
+    pts = []
+    for i in range(1, steps + 1):
+        t = theta1 + dtheta * i / steps
+        x = rx * math.cos(t)
+        y = ry * math.sin(t)
+        pts.append((cos_phi * x - sin_phi * y + cx, sin_phi * x + cos_phi * y + cy))
+    pts[-1] = p1
+    return pts
+
+
 def flatten(d):
-    """SVG path data -> list of closed polygons (lists of (x, y))."""
+    """SVG path data -> list of (points, closed)."""
     tokens = TOKEN.findall(d)
     polys, poly = [], []
+    closed = False
     pos = start = (0.0, 0.0)
     prev_ctrl = None
     cmd = None
@@ -77,9 +133,10 @@ def flatten(d):
         ctrl = None
         if up == "M":
             if poly:
-                polys.append(poly)
+                polys.append((poly, closed))
             pos = start = (a[0] + ox, a[1] + oy)
             poly = [pos]
+            closed = False
         elif up == "L":
             pos = (a[0] + ox, a[1] + oy)
             poly.append(pos)
@@ -99,34 +156,73 @@ def flatten(d):
             end = (a[2] + ox, a[3] + oy)
             poly.extend(cubic(pos, c1, c2, end))
             pos, ctrl = end, c2
+        elif up == "A":
+            rx, ry, rot, large, sweep, x, y = a
+            end = (x + ox, y + oy)
+            poly.extend(arc_points(pos, rx, ry, rot, large, sweep, end))
+            pos = end
         elif up == "Z":
+            closed = True
             if poly:
-                polys.append(poly)
+                polys.append((poly, True))
             poly = []
             pos = start
+            closed = False
         prev_ctrl = ctrl
     if poly:
-        polys.append(poly)
+        polys.append((poly, closed))
     return polys
 
 
+def rounded_rect(x, y, w, h, rx):
+    """Closed polygon for a rect, with quarter-circle corners when rx is set."""
+    rx = max(0.0, min(rx, w / 2.0, h / 2.0))
+    if rx == 0:
+        return [(x, y), (x + w, y), (x + w, y + h), (x, y + h)]
+    pts = [(x + rx, y), (x + w - rx, y)]
+    pts += arc_points((x + w - rx, y), rx, rx, 0, 0, 1, (x + w, y + rx))
+    pts += [(x + w, y + h - rx)]
+    pts += arc_points((x + w, y + h - rx), rx, rx, 0, 0, 1, (x + w - rx, y + h))
+    pts += [(x + rx, y + h)]
+    pts += arc_points((x + rx, y + h), rx, rx, 0, 0, 1, (x, y + h - rx))
+    pts += [(x, y + rx)]
+    pts += arc_points((x, y + rx), rx, rx, 0, 0, 1, (x + rx, y))
+    return pts
+
+
+def attr(tag, name, default=None):
+    m = re.search(rf'\b{name}="([^"]+)"', tag)
+    return m.group(1) if m else default
+
+
 def read_svg(path):
-    """Returns (viewbox size, polygons) for the filled paths of a square icon."""
+    """Returns (viewbox size, polygons, stroke width or None) for a square icon."""
     text = path.read_text()
     box = [float(v) for v in re.search(r'viewBox="([^"]+)"', text).group(1).split()]
+    svg = re.search(r"<svg\b[^>]*>", text).group(0)
+    stroke = None
+    if attr(svg, "fill") == "none" and attr(svg, "stroke"):
+        stroke = float(attr(svg, "stroke-width", "1"))
     polys = []
     for tag in re.findall(r"<path\b[^>]*>", text):
-        if 'fill="none"' in tag:
+        if 'fill="none"' in tag and stroke is None:
             continue
         polys += flatten(re.search(r'\bd="([^"]+)"', tag).group(1))
-    return box[2], polys
+    for tag in re.findall(r"<rect\b[^>]*>", text):
+        x = float(attr(tag, "x", "0"))
+        y = float(attr(tag, "y", "0"))
+        w = float(attr(tag, "width", "0"))
+        h = float(attr(tag, "height", "0"))
+        rx = float(attr(tag, "rx", attr(tag, "ry", "0")))
+        polys.append((rounded_rect(x, y, w, h, rx), True))
+    return box[2], polys, stroke
 
 
 def rasterise(view, polys, SIZE):
     """Non-zero fill, one scanline per sample row."""
     scale = SIZE / view
     edges = []
-    for poly in polys:
+    for poly, _closed in polys:
         pts = [(x * scale, y * scale) for x, y in poly]
         for (x0, y0), (x1, y1) in zip(pts, pts[1:] + pts[:1]):
             if y0 != y1:
@@ -151,6 +247,40 @@ def rasterise(view, polys, SIZE):
     return rows
 
 
+def dist_point_seg(px, py, x0, y0, x1, y1):
+    dx, dy = x1 - x0, y1 - y0
+    length2 = dx * dx + dy * dy
+    if length2 == 0:
+        return math.hypot(px - x0, py - y0)
+    t = max(0.0, min(1.0, ((px - x0) * dx + (py - y0) * dy) / length2))
+    return math.hypot(px - (x0 + t * dx), py - (y0 + t * dy))
+
+
+def rasterise_stroke(view, polys, SIZE, stroke_width):
+    """Round-capped stroke: a sample is ink when it is within half the stroke of any segment."""
+    scale = SIZE / view
+    radius = stroke_width * scale / 2.0
+    segs = []
+    for poly, closed in polys:
+        pts = [(x * scale, y * scale) for x, y in poly]
+        pairs = list(zip(pts, pts[1:] + (pts[:1] if closed else [])))
+        segs.extend(pairs)
+
+    rows = []
+    for py in range(SIZE):
+        hits = [0] * SIZE
+        for sy in range(SAMPLES):
+            y = py + (sy + 0.5) / SAMPLES
+            for px in range(SIZE):
+                for sx in range(SAMPLES):
+                    x = px + (sx + 0.5) / SAMPLES
+                    if any(dist_point_seg(x, y, x0, y0, x1, y1) <= radius
+                           for (x0, y0), (x1, y1) in segs):
+                        hits[px] += 1
+        rows.append([round(255 * h / SAMPLES**2) for h in hits])
+    return rows
+
+
 def c_array(name, rows):
     SIZE = len(rows)
     body = ",\n".join("  " + ", ".join(f"0x{v:02x}" for v in row) for row in rows)
@@ -169,18 +299,21 @@ def main():
     parts = [
         "// Generated by tools/make_icons.py from tools/icons/*.svg. Do not edit.\n"
         "// Icons: Google Material Icons (thumb_up, thumb_down, build, warning, power, wifi_off,\n"
-        "// tune, pan_tool, play_arrow, pause, print), Apache License 2.0, see tools/icons/LICENSE.txt.\n"
+        "// tune, pan_tool, play_arrow, pause), Apache License 2.0, see tools/icons/LICENSE.txt.\n"
         "// Modified: the SVG paths are rasterised into 8-bit alpha masks.\n"
-        "// spool: drawn for this project.\n"
+        "// spool: drawn for this project. print and nfc: outline icons from the 480 home mockup.\n"
         '#include "icons.h"\n'
     ]
     for name, (file, size) in ICONS.items():
-        view, polys = read_svg(ROOT / "tools" / "icons" / file)
+        view, polys, stroke = read_svg(ROOT / "tools" / "icons" / file)
         for suffix, scale in SCALES.items():
-            parts.append(c_array(name + suffix, rasterise(view, polys, round(size * scale))))
+            px = round(size * scale)
+            rows = rasterise_stroke(view, polys, px, stroke) if stroke else rasterise(view, polys, px)
+            parts.append(c_array(name + suffix, rows))
     for name, (file, size) in ICONS_NATIVE.items():
-        view, polys = read_svg(ROOT / "tools" / "icons" / file)
-        parts.append(c_array(name, rasterise(view, polys, size)))
+        view, polys, stroke = read_svg(ROOT / "tools" / "icons" / file)
+        rows = rasterise_stroke(view, polys, size, stroke) if stroke else rasterise(view, polys, size)
+        parts.append(c_array(name, rows))
     out = ROOT / "src" / "icons.c"
     out.write_text("\n".join(parts))
     print(f"wrote {out}")

@@ -18,7 +18,7 @@ static const uint32_t C_ASSIGN_TILE = 0x0E2523;
 static const uint32_t C_PRINT_RING = 0x2F8CFF;
 
 static lv_obj_t *box, *lblTitle, *lblFleet, *dot, *lblLink;
-static lv_obj_t *card[2], *circle[2], *iconPrinter, *nfcArc[3], *lblName[2], *lblHint[2];
+static lv_obj_t *card[2], *circle[2], *lblName[2], *lblHint[2];
 static bool showing = false;
 static bool assignWanted = false;
 static char lastFleet[40] = "";
@@ -111,27 +111,7 @@ static void build()
     lv_obj_set_style_border_width(circle[i], print_px(2), 0);
     lv_obj_set_style_border_color(circle[i], lv_color_hex(ring[i]), 0);
 
-    if (i == 0) {
-      iconPrinter = ui_icon(circle[i], &icon_print, ring[i]);
-      lv_obj_center(iconPrinter);
-    } else {
-      // Three right-facing waves, matching the mockup. Drawn as arcs so the strokes stay even.
-      const int size[3] = {20, 32, 44};
-      for (int a = 0; a < 3; a++) {
-        nfcArc[a] = lv_arc_create(circle[i]);
-        lv_obj_set_size(nfcArc[a], print_px(size[a]), print_px(size[a]));
-        lv_obj_center(nfcArc[a]);
-        lv_arc_set_bg_angles(nfcArc[a], 300, 60);
-        lv_arc_set_angles(nfcArc[a], 300, 60);
-        lv_obj_set_style_arc_width(nfcArc[a], print_px(2), LV_PART_MAIN);
-        lv_obj_set_style_arc_width(nfcArc[a], print_px(2), LV_PART_INDICATOR);
-        lv_obj_set_style_arc_color(nfcArc[a], lv_color_hex(ring[i]), LV_PART_MAIN);
-        lv_obj_set_style_arc_color(nfcArc[a], lv_color_hex(ring[i]), LV_PART_INDICATOR);
-        lv_obj_set_style_arc_opa(nfcArc[a], LV_OPA_TRANSP, LV_PART_MAIN);
-        lv_obj_remove_style(nfcArc[a], nullptr, LV_PART_KNOB);
-        lv_obj_remove_flag(nfcArc[a], LV_OBJ_FLAG_CLICKABLE);
-      }
-    }
+    lv_obj_center(ui_icon(circle[i], i == 0 ? &icon_print : &icon_nfc, ring[i]));
 
     lblName[i] = lv_label_create(card[i]);
     lv_obj_set_style_text_font(lblName[i], sora_font(700, 22), 0);
