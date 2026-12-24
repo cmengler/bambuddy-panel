@@ -337,6 +337,15 @@ int bambuddy_spool_materials(char out[][SPOOL_MATERIAL], int max)
   return n;
 }
 
+bool bambuddy_spool(int id, Spool &out)
+{
+  if (!lock) return false;
+  xSemaphoreTake(lock, portMAX_DELAY);
+  bool found = sharedSpools.state == SpoolState::Ready && spools_find(sharedSpools, id, out);
+  xSemaphoreGive(lock);
+  return found;
+}
+
 void bambuddy_snapshot(Snapshot &out)
 {
   if (!lock) return;

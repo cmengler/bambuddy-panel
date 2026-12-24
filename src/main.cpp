@@ -6,6 +6,7 @@
 #include <WiFiManager.h>
 
 #include "bambuddy.h"
+#include "nfc.h"
 #include "calibrate.h"
 #include "display.h"
 #include "messages.h"
@@ -203,6 +204,7 @@ void setup()
   start_ota();
   ui_message(MSG_CONNECTING_TITLE, MSG_CONNECTING_BAMBUDDY, true);
   if (!bambuddy_begin()) ui_message("Out of memory", "Restart the panel to reconnect.");
+  nfc_begin();
 }
 
 void loop()

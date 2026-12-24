@@ -4,6 +4,8 @@
 
 // Colours, by role (docs/ux-design.md). Every fill keeps C_TEXT at a contrast of 4.5:1 or more.
 static const uint32_t C_BG = 0x101418, C_TEXT = 0xECEFF1, C_DIM = 0x90A4AE;
+// Disabled page and scroll carets. Darker than C_DIM so an unavailable arrow recedes.
+static const uint32_t C_CARET_OFF = 0x3A4658;
 // The wide printing screen, from its 480x272 mockup.
 static const uint32_t C_PRINT_BG = 0x0B0F14, C_PRINT_CARD = 0x121820, C_PRINT_LINE = 0x1C2430;
 static const uint32_t C_PRINT_DIM = 0x8B98A9, C_PRINT_BLUE = 0x2F8CFF, C_PRINT_AMBER = 0xE08A1E;

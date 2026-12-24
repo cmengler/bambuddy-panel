@@ -50,7 +50,10 @@ to manage it, and the back arrow to return to the list. `BAMBUDDY_PRINTER` is op
 a numeric printer id to outline that printer on the list, and to open it when the list cannot be
 read. A Bambuddy with one printer opens that printer directly.
 
-`pio run -e sim480 -t exec` opens the 480×272 UI. That window starts on Home.
+`pio run -e sim480 -t exec` opens the 480×272 UI. That window starts on Home. **Assign** opens the
+spool screen. On the desktop, tapping an empty **Scan printer** or **Scan spool** card injects a
+sample tag. Hold the title to cycle the screen states. A spool tag is OpenSpool JSON plus
+`spool_id`; a printer tag is `{"protocol":"bambuddy","version":"1.0","kind":"printer","printer_id":1}`.
 
 Live mode reads status and suppresses writes. Both modes accept a screen size, for example
 `--size 480x320`. Use hardware to check actual display colours, touch accuracy, WiFi and update

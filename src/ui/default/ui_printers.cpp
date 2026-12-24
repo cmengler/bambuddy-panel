@@ -60,7 +60,7 @@ static void style_rail(UiButton &b)
   lv_obj_set_style_bg_color(b.btn, lv_color_hex(C_PRINT_CARD), 0);
   lv_obj_set_style_border_width(b.btn, wide ? print_px(2) : px(2), 0);
   lv_obj_set_style_border_color(b.btn, lv_color_hex(C_PRINT_LINE), 0);
-  lv_obj_set_style_text_color(b.label, lv_color_hex(b.enabled ? C_TEXT : C_DIM), 0);
+  lv_obj_set_style_text_color(b.label, lv_color_hex(b.enabled ? C_TEXT : C_CARET_OFF), 0);
 }
 
 static void back_fire(UiButton &)

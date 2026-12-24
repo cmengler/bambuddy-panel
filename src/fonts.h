@@ -8,7 +8,7 @@ extern "C" {
 
 #if !defined(SCREEN_H) || SCREEN_H == 272 || SCREEN_H >= 480
 extern const lv_font_t sora_400_11, sora_400_12, sora_400_14;
-extern const lv_font_t sora_600_11, sora_600_12, sora_600_14, sora_600_15, sora_600_16, sora_600_17;
+extern const lv_font_t sora_600_10, sora_600_11, sora_600_12, sora_600_14, sora_600_15, sora_600_16, sora_600_17;
 extern const lv_font_t sora_700_13, sora_700_14, sora_700_17, sora_700_22, sora_700_28, sora_700_34;
 #endif
 #if !defined(SCREEN_H) || SCREEN_H == 272 || SCREEN_H == 320 || SCREEN_H >= 480

@@ -35,6 +35,35 @@ The JC4827W543 profiles are ESP32-S3 images. A published full image for either o
 `esptool --chip esp32s3 write-flash 0x0`. `jc4827w543c` is the glass capacitive board. `jc4827w543r`
 is the film resistive board. Neither has been run on the hardware yet.
 
+### NFC reader on the resistive JC4827W543
+
+`jc4827w543r` reads NTAG215 and NTAG216 tags with a PN532 in I2C mode. GPIO 8 and 4 are free on
+the resistive board. They are the GT911 bus on `jc4827w543c`, so the reader is not built for the
+capacitive profile.
+
+| PN532 | Board |
+|---|---|
+| VCC | 3.3 V |
+| GND | GND |
+| SDA | GPIO 8 |
+| SCL | GPIO 4 |
+
+Set the module's switches to I2C. IRQ is unused.
+
+A spool tag is one NDEF `application/json` record:
+
+```json
+{"protocol":"openspool","version":"1.0","type":"PLA","color_hex":"FF7A1A","brand":"Bambu Lab","spool_id":42}
+```
+
+`spool_id` is the Bambuddy inventory id. A printer tag uses the same record type:
+
+```json
+{"protocol":"bambuddy","version":"1.0","kind":"printer","printer_id":1}
+```
+
+Writing tags is a later step. The panel only reads them.
+
 ## If the picture or the touch is wrong
 
 Start with the matching profile above. For resistive touch,

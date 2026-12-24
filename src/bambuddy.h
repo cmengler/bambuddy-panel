@@ -197,3 +197,4 @@ void bambuddy_select(int printerId);
 // many it gave; `total` is how many there are, `state` how the reading stands.
 int bambuddy_spools(const char *material, int offset, Spool *out, int max, int &total, SpoolState &state);
 int bambuddy_spool_materials(char out[][SPOOL_MATERIAL], int max); // the materials there are, in order
+bool bambuddy_spool(int id, Spool &out); // one retained spool, by Bambuddy id

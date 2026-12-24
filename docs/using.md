@@ -7,8 +7,26 @@ own controls to set temperatures, change print speed or operate its light.
 ## Home on the 480×272 panel
 
 The JC4827W543 panel starts on **Home**. It shows whether Bambuddy is connected, how many printers
-the key can see, and how many are printing. **Printers** opens the printer list. **Assign** is on
-the screen for the spool-scan flow that follows. The back arrow on the list returns to Home.
+the key can see, and how many are printing. **Printers** opens the printer list. **Assign** opens
+the spool scan screen. The back arrow on the list, and on Assign, returns to Home.
+
+## Assign a spool
+
+On the resistive JC4827W543, tap a printer tag and a spool tag on the PN532 reader, in either
+order. The printer card shows that printer's slots. Tap a slot, then tap **Assign to slot n**.
+A filled card clears when tapped, so a new tag of the same kind can replace it. Hold the title
+to step through the screen states without a reader.
+
+A spool tag is OpenSpool JSON with a Bambuddy `spool_id`. A printer tag is Bambuddy JSON with
+`printer_id`. See [Boards](boards.md#nfc-reader-on-the-resistive-jc4827w543) for the pinout.
+
+![Nothing scanned](screenshots/480x272/assign-nothing.png){ .screenshot }
+![Printer scanned](screenshots/480x272/assign-printer.png){ .screenshot }
+![Spool scanned](screenshots/480x272/assign-spool.png){ .screenshot }
+![Printer and spool scanned, pick a slot](screenshots/480x272/assign-both.png){ .screenshot }
+![Slot picked, ready to assign](screenshots/480x272/assign-slot.png){ .screenshot }
+![Spool assigned to slot 3](screenshots/480x272/assign-assigned.png){ .screenshot }
+![Assign slots page 2](screenshots/480x272/assign-page-2.png){ .screenshot }
 
 ## Status and controls
 

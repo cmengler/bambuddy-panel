@@ -23,7 +23,7 @@ wakes the worker early.
 | At startup and about every 60 seconds | `/maintenance/printers/{id}` | Read maintenance tasks |
 | At startup and about every 60 seconds | `/settings/` | Read `require_plate_clear` |
 | When the printer reports slots, about every 60 seconds | `/inventory/assignments?printer_id={id}` | Match slots to inventory spools |
-| When the spool picker opens | `/inventory/spools` | Read the inventory and retain up to 150 spools |
+| When the spool picker opens, and when Assign opens | `/inventory/spools` | Read the inventory and retain up to 150 spools |
 
 The firmware filters JSON to the fields it uses. Reads have a 512 KiB body limit and a 40 KiB
 allocation budget for the filtered document. Controls that depend on an unavailable or incomplete

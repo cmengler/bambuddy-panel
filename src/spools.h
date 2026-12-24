@@ -36,6 +36,8 @@ bool spools_copy(const SpoolStore &from, SpoolStore &to);
 // Up to `max` spools of `material` (empty: all), starting at the `offset`-th such. Returns how
 // many it gave; `total` is how many of that material there are.
 int spools_page(const SpoolStore &st, const char *material, int offset, Spool *out, int max, int &total);
+// The spool with this id, if the retained list has it.
+bool spools_find(const SpoolStore &st, int id, Spool &out);
 // The different materials in the list, in the order they first come. Returns how many.
 int spools_materials(const SpoolStore &st, char out[][SPOOL_MATERIAL], int max);
 

@@ -17,7 +17,7 @@ OUT = ROOT / "src" / "fonts"
 # Mockup pixels at 480x272, then the same sizes scaled to 480x320 and 800x480.
 SIZES = {
     400: [11, 12, 13, 14, 19],
-    600: [11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 25, 26, 28, 30],
+    600: [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 25, 26, 28, 30],
     700: [13, 14, 16, 17, 20, 22, 25, 26, 28, 30, 34, 39, 40, 60],
 }
 WEIGHT_FILE = {400: "Sora-Regular.ttf", 600: "Sora-SemiBold.ttf", 700: "Sora-Bold.ttf"}
@@ -51,7 +51,7 @@ def main():
 
 SET272 = {
     "sora_400_11", "sora_400_12", "sora_400_13", "sora_400_14",
-    "sora_600_11", "sora_600_12", "sora_600_13", "sora_600_14", "sora_600_15", "sora_600_16", "sora_600_17",
+    "sora_600_10", "sora_600_11", "sora_600_12", "sora_600_13", "sora_600_14", "sora_600_15", "sora_600_16", "sora_600_17",
     "sora_700_13", "sora_700_14", "sora_700_17", "sora_700_22", "sora_700_28", "sora_700_34",
 }
 SET320 = {

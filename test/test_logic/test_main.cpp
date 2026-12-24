@@ -17,6 +17,8 @@
 #include "poller.h"
 #include "setup_page.h"
 #include "touch_cal.h"
+#include "nfc_tag.h"
+#include "ui_assign.h"
 #include "ui_logic.h"
 
 static uint32_t now = 0;
@@ -2278,6 +2280,221 @@ static void test_printer_list_pages()
   TEST_ASSERT_FALSE(second.down);
 }
 
+// ---------------------------------------------------------------- assign spool
+
+static AssignIn assign_blank() { return AssignIn(); }
+
+static void fill_six_slots(AssignIn &in)
+{
+  in.slotsReady = true;
+  in.slotCount = 6;
+  const char *types[] = {"PLA", "PLA", "", "PETG", "ABS", "TPU"};
+  const char *colors[] = {"White", "Black", "", "Red", "Blue", "Green"};
+  for (int i = 0; i < 6; i++) {
+    snprintf(in.slots[i].type, sizeof(in.slots[i].type), "%s", types[i]);
+    snprintf(in.slots[i].color, sizeof(in.slots[i].color), "%s", colors[i]);
+    in.slots[i].empty = !types[i][0];
+  }
+}
+
+static void test_assign_nothing_scanned()
+{
+  AssignOut o;
+  resolveAssign(assign_blank(), o);
+  TEST_ASSERT_EQUAL_STRING("Scan a printer and a spool", o.hint);
+  TEST_ASSERT_EQUAL_STRING("Scan a printer and a spool", o.button);
+  TEST_ASSERT_EQUAL(AssignHintTone::Dim, o.hintTone);
+  TEST_ASSERT_EQUAL(AssignBtnStyle::Disabled, o.btn);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+  TEST_ASSERT_FALSE(o.printerFilled);
+  TEST_ASSERT_FALSE(o.spoolFilled);
+  TEST_ASSERT_FALSE(o.showSlots);
+  TEST_ASSERT_FALSE(o.tilesLive);
+  TEST_ASSERT_EQUAL_STRING("Slots appear once a printer is scanned", o.slotPlaceholder);
+}
+
+static void test_assign_printer_only()
+{
+  AssignIn in = assign_blank();
+  in.printer = true;
+  fill_six_slots(in);
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Scan a spool to assign", o.hint);
+  TEST_ASSERT_EQUAL_STRING("Scan a spool to assign", o.button);
+  TEST_ASSERT_TRUE(o.printerFilled);
+  TEST_ASSERT_FALSE(o.spoolFilled);
+  TEST_ASSERT_TRUE(o.showSlots);
+  TEST_ASSERT_FALSE(o.tilesLive);
+  TEST_ASSERT_TRUE(o.showPageLabel);
+  TEST_ASSERT_EQUAL_STRING("Slots 1-4 of 6", o.pageLabel);
+  TEST_ASSERT_EQUAL_INT(4, o.tileCount);
+  TEST_ASSERT_EQUAL_STRING("PRINTER - 6 SLOTS", o.printerKicker);
+  TEST_ASSERT_FALSE(o.prevOn);
+  TEST_ASSERT_TRUE(o.nextOn);
+}
+
+static void test_assign_spool_only()
+{
+  AssignIn in = assign_blank();
+  in.spool = true;
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Scan a printer to pick a slot", o.hint);
+  TEST_ASSERT_EQUAL_STRING("Scan a printer to pick a slot", o.button);
+  TEST_ASSERT_FALSE(o.printerFilled);
+  TEST_ASSERT_TRUE(o.spoolFilled);
+  TEST_ASSERT_FALSE(o.showSlots);
+  TEST_ASSERT_EQUAL_STRING("Scan a printer to see its slots", o.slotPlaceholder);
+}
+
+static void test_assign_both_no_slot()
+{
+  AssignIn in = assign_blank();
+  in.printer = in.spool = true;
+  fill_six_slots(in);
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Pick a slot, then assign", o.hint);
+  TEST_ASSERT_EQUAL(AssignHintTone::Teal, o.hintTone);
+  TEST_ASSERT_EQUAL_STRING("Pick a slot", o.button);
+  TEST_ASSERT_EQUAL(AssignBtnStyle::Disabled, o.btn);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+  TEST_ASSERT_TRUE(o.tilesLive);
+}
+
+static void test_assign_both_slot_picked()
+{
+  AssignIn in = assign_blank();
+  in.printer = in.spool = true;
+  in.selected = 2;
+  fill_six_slots(in);
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Pick a slot, then assign", o.hint);
+  TEST_ASSERT_EQUAL_STRING("Assign to slot 3", o.button);
+  TEST_ASSERT_EQUAL(AssignBtnStyle::Enabled, o.btn);
+  TEST_ASSERT_TRUE(o.btnEnabled);
+  TEST_ASSERT_TRUE(o.tiles[2].selected);
+}
+
+static void test_assign_just_assigned()
+{
+  AssignIn in = assign_blank();
+  in.printer = true;
+  in.justAssigned = true;
+  in.assignedSlot = 3;
+  fill_six_slots(in);
+  in.slots[2].assignedMark = true;
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Spool assigned to slot 3", o.hint);
+  TEST_ASSERT_EQUAL(AssignHintTone::Ok, o.hintTone);
+  TEST_ASSERT_EQUAL_STRING("Assigned to slot 3", o.button);
+  TEST_ASSERT_EQUAL(AssignBtnStyle::Assigned, o.btn);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+  TEST_ASSERT_FALSE(o.spoolFilled);
+  TEST_ASSERT_TRUE(o.tiles[2].assigned);
+  TEST_ASSERT_EQUAL_STRING("Assigned", o.tiles[2].color);
+}
+
+static void test_assign_pages_six_slots()
+{
+  AssignIn in = assign_blank();
+  in.printer = true;
+  fill_six_slots(in);
+  in.page = 1;
+  in.selected = 4;
+  in.spool = true;
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Slots 5-6 of 6", o.pageLabel);
+  TEST_ASSERT_EQUAL_INT(2, o.tileCount);
+  TEST_ASSERT_EQUAL_INT(5, o.tiles[0].number);
+  TEST_ASSERT_EQUAL_INT(6, o.tiles[1].number);
+  TEST_ASSERT_TRUE(o.prevOn);
+  TEST_ASSERT_FALSE(o.nextOn);
+  TEST_ASSERT_TRUE(o.tiles[0].selected);
+}
+
+static void test_assign_tiles_need_both_scans()
+{
+  AssignIn in = assign_blank();
+  in.printer = true;
+  fill_six_slots(in);
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_FALSE(o.tilesLive);
+  in.spool = true;
+  resolveAssign(in, o);
+  TEST_ASSERT_TRUE(o.tilesLive);
+}
+
+static void test_assign_error_and_inflight()
+{
+  AssignIn in = assign_blank();
+  in.printer = in.spool = true;
+  in.selected = 0;
+  fill_six_slots(in);
+  snprintf(in.error, sizeof(in.error), "Slot changed");
+  AssignOut o;
+  resolveAssign(in, o);
+  TEST_ASSERT_EQUAL_STRING("Slot changed", o.hint);
+  TEST_ASSERT_EQUAL(AssignHintTone::Fail, o.hintTone);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+
+  in.error[0] = 0;
+  in.inFlight = true;
+  resolveAssign(in, o);
+  TEST_ASSERT_FALSE(o.btnEnabled);
+  TEST_ASSERT_FALSE(o.tilesLive);
+  TEST_ASSERT_EQUAL_STRING("Assign to slot 1", o.button);
+}
+
+static void test_nfc_json_printer_and_spool()
+{
+  NfcScan s;
+  TEST_ASSERT_TRUE(parse_nfc_json("{\"protocol\":\"bambuddy\",\"version\":\"1.0\",\"kind\":\"printer\",\"printer_id\":7}", s));
+  TEST_ASSERT_EQUAL(NfcKind::Printer, s.kind);
+  TEST_ASSERT_EQUAL_INT(7, s.id);
+
+  TEST_ASSERT_TRUE(parse_nfc_json(
+      "{\"protocol\":\"openspool\",\"version\":\"1.0\",\"type\":\"PLA\",\"color_hex\":\"#FF7A1A\",\"brand\":\"Bambu Lab\",\"spool_id\":42}",
+      s));
+  TEST_ASSERT_EQUAL(NfcKind::Spool, s.kind);
+  TEST_ASSERT_EQUAL_INT(42, s.id);
+  TEST_ASSERT_EQUAL_STRING("PLA", s.type);
+  TEST_ASSERT_EQUAL_STRING("Bambu Lab", s.brand);
+  TEST_ASSERT_EQUAL_STRING("FF7A1A", s.colorHex);
+}
+
+static void test_nfc_json_rejects_missing_id_and_unknown()
+{
+  NfcScan s;
+  TEST_ASSERT_FALSE(parse_nfc_json("{\"protocol\":\"openspool\",\"type\":\"PLA\",\"color_hex\":\"FFAABB\"}", s));
+  TEST_ASSERT_FALSE(parse_nfc_json("{\"protocol\":\"bambuddy\",\"kind\":\"printer\"}", s));
+  TEST_ASSERT_FALSE(parse_nfc_json("{\"protocol\":\"other\",\"spool_id\":1}", s));
+  TEST_ASSERT_FALSE(parse_nfc_json("not json", s));
+}
+
+static void test_nfc_ndef_json_record()
+{
+  const char *json = "{\"protocol\":\"bambuddy\",\"version\":\"1.0\",\"kind\":\"printer\",\"printer_id\":3}";
+  uint8_t rec[128];
+  size_t n = 0;
+  rec[n++] = 0xD2; // MB ME SR TNF=MIME
+  rec[n++] = 16;
+  rec[n++] = (uint8_t)strlen(json);
+  memcpy(rec + n, "application/json", 16);
+  n += 16;
+  memcpy(rec + n, json, strlen(json));
+  n += strlen(json);
+  NfcScan s;
+  TEST_ASSERT_TRUE(parse_nfc_ndef(rec, n, s));
+  TEST_ASSERT_EQUAL(NfcKind::Printer, s.kind);
+  TEST_ASSERT_EQUAL_INT(3, s.id);
+}
+
 int main()
 {
   UNITY_BEGIN();
@@ -2368,5 +2585,17 @@ int main()
   RUN_TEST(test_roster_keeps_what_it_had_when_the_list_fails);
   RUN_TEST(test_roster_keeps_the_model);
   RUN_TEST(test_printer_list_pages);
+  RUN_TEST(test_assign_nothing_scanned);
+  RUN_TEST(test_assign_printer_only);
+  RUN_TEST(test_assign_spool_only);
+  RUN_TEST(test_assign_both_no_slot);
+  RUN_TEST(test_assign_both_slot_picked);
+  RUN_TEST(test_assign_just_assigned);
+  RUN_TEST(test_assign_pages_six_slots);
+  RUN_TEST(test_assign_tiles_need_both_scans);
+  RUN_TEST(test_assign_error_and_inflight);
+  RUN_TEST(test_nfc_json_printer_and_spool);
+  RUN_TEST(test_nfc_json_rejects_missing_id_and_unknown);
+  RUN_TEST(test_nfc_ndef_json_record);
   return UNITY_END();
 }

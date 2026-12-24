@@ -221,6 +221,11 @@ int bambuddy_spool_materials(char out[][SPOOL_MATERIAL], int max)
   return inventory.state == SpoolState::Ready ? spools_materials(inventory, out, max) : 0;
 }
 
+bool bambuddy_spool(int id, Spool &out)
+{
+  return inventory.state == SpoolState::Ready && spools_find(inventory, id, out);
+}
+
 // Pretends to be Bambuddy: applies the command to the made-up state.
 static void apply(const Job &job)
 {
@@ -711,6 +716,59 @@ static int run_shots(const std::string &dir)
   if (!save(dir, "home-printers")) return 1;
   tap(disp, button(LV_SYMBOL_LEFT));
   if (!save(dir, "home-again")) return 1;
+
+  // Assign spool: nothing, printer, spool, both, a picked slot, assigned, then page 2.
+  Roster assignRoster = homeRoster;
+  snprintf(assignRoster.printers[0].name, sizeof(assignRoster.printers[0].name), "X1C");
+  snprintf(assignRoster.printers[0].model, sizeof(assignRoster.printers[0].model), "Bambu Lab X1 Carbon");
+  assignRoster.seq++;
+  ui_set_roster(assignRoster);
+  cur.printerId = 1;
+  cur.reachable = cur.everReachable = cur.connected = true;
+  cur.httpCode = 200;
+  cur.assignedKnown = true;
+  cur.slotCount = 6;
+  const char *slotType[] = {"PLA", "PLA", "", "PETG", "ABS", "TPU"};
+  uint32_t slotRgb[] = {0xF5F5F0, 0x202020, 0, 0xC12E1F, 0x2F6FDB, 0x1F8A3B};
+  for (int i = 0; i < 6; i++) {
+    cur.slots[i] = Slot();
+    cur.slots[i].ams = 0;
+    cur.slots[i].tray = (uint8_t)i;
+    snprintf(cur.slots[i].type, sizeof(cur.slots[i].type), "%s", slotType[i]);
+    cur.slots[i].rgb = slotRgb[i];
+    cur.slots[i].empty = !slotType[i][0];
+  }
+  const char *slotName[] = {"White", "Black", "", "Red", "Blue", "Green"};
+  cur.assignedCount = 0;
+  for (int i = 0; i < 6; i++) {
+    if (!slotName[i][0]) continue;
+    Assignment &a = cur.assigned[cur.assignedCount++];
+    a = Assignment();
+    a.ams = 0;
+    a.tray = (uint8_t)i;
+    a.spoolId = 10 + i;
+    snprintf(a.name, sizeof(a.name), "%s", slotName[i]);
+  }
+  cur.seq++;
+  ui_redraw_soon();
+  tap(disp, label_target("Assign"));
+  spin(800); // the inventory list the spool lookup waits for
+  if (!save(dir, "assign-nothing")) return 1;
+  tap(disp, label_target("Scan printer"));
+  if (!save(dir, "assign-printer")) return 1;
+  tap(disp, label_target("X1C")); // clear the printer, then scan the spool first
+  tap(disp, label_target("Scan spool"));
+  if (!save(dir, "assign-spool")) return 1;
+  tap(disp, label_target("Scan printer"));
+  if (!save(dir, "assign-both")) return 1;
+  tap(disp, label_target("SLOT 3"));
+  if (!save(dir, "assign-slot")) return 1;
+  tap(disp, label_target("Assign to slot 3"));
+  spin(1200);
+  if (!save(dir, "assign-assigned")) return 1;
+  tap(disp, label_target(LV_SYMBOL_RIGHT));
+  if (!save(dir, "assign-page-2")) return 1;
+  tap(disp, button(LV_SYMBOL_LEFT));
   home_close();
   printers_close();
   panel_select_printer(1);

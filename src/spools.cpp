@@ -103,6 +103,17 @@ int spools_page(const SpoolStore &st, const char *material, int offset, Spool *o
   return given;
 }
 
+bool spools_find(const SpoolStore &st, int id, Spool &out)
+{
+  if (id <= 0 || !st.items) return false;
+  for (int i = 0; i < st.count; i++)
+    if (st.items[i].id == id) {
+      out = st.items[i];
+      return true;
+    }
+  return false;
+}
+
 int spools_materials(const SpoolStore &st, char out[][SPOOL_MATERIAL], int max)
 {
   int n = 0;
